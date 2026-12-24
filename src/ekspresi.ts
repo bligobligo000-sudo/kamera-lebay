@@ -58,19 +58,20 @@ const senyum: TitikKendali[] = [
   ...pasangan([T.kelopakBawahKa], [T.kelopakBawahKi], { naik: 0.018, rad: 0.07 }),
 ];
 
+// Tarikan dagu/bibir bawah dibuat kecil: pada mulut tertutup, tarikan besar membuat bentuk "bibir bebek".
 const ngakak: TitikKendali[] = [
-  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.06, naik: 0.085, rad: 0.19 }),
-  ...pasangan([T.tulangPipiKa], [T.tulangPipiKi], { naik: 0.035, rad: 0.15 }),
-  ...pasangan([T.kelopakBawahKa], [T.kelopakBawahKi], { naik: 0.026, rad: 0.075 }),
-  ...pasangan([T.kelopakAtasKa], [T.kelopakAtasKi], { naik: -0.02, rad: 0.07 }),
-  { idx: [T.dagu], naik: -0.06, rad: 0.32 },
-  { idx: [T.bibirBawahDalam], naik: -0.03, rad: 0.12 },
+  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.055, naik: 0.082, rad: 0.21 }),
+  ...pasangan([T.tulangPipiKa], [T.tulangPipiKi], { naik: 0.038, rad: 0.17 }),
+  ...pasangan([T.kelopakBawahKa], [T.kelopakBawahKi], { naik: 0.028, rad: 0.075 }),
+  ...pasangan([T.kelopakAtasKa], [T.kelopakAtasKi], { naik: -0.022, rad: 0.07 }),
+  { idx: [T.dagu], naik: -0.025, rad: 0.3 },
 ];
 
 const marah: TitikKendali[] = [
   ...pasangan([T.alisDalamKa], [T.alisDalamKi], { luar: -0.034, naik: -0.064, rad: 0.135 }),
   ...pasangan([T.alisLuarKa], [T.alisLuarKi], { naik: 0.028, rad: 0.11 }),
-  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: -0.012, naik: -0.046, rad: 0.15 }),
+  // Sudut mulut turun tanpa ditarik ke tengah (ke tengah = bibir menggembung seperti monyong).
+  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.006, naik: -0.044, rad: 0.16 }),
   ...pasangan([T.cupingKa], [T.cupingKi], { luar: 0.018, rad: 0.07 }),
   ...pasangan([T.kelopakAtasKa], [T.kelopakAtasKi], { naik: -0.016, rad: 0.065 }),
 ];
