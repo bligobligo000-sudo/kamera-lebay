@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="latar" cx="35%" cy="25%" r="85%">
+      <stop offset="0" stop-color="#3b1f5c"/>
+      <stop offset="1" stop-color="#120d1d"/>
+    </radialGradient>
+    <radialGradient id="muka" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#ffe37a"/>
+      <stop offset="1" stop-color="#ffb21f"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#latar)"/>
+  <circle cx="256" cy="268" r="168" fill="url(#muka)"/>
+  <!-- mata kiri mengedip, mata kanan melotot berbinar -->
+  <path d="M150 232 q42 -34 84 0" fill="none" stroke="#3a1458" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="330" cy="226" r="40" fill="#fff"/>
+  <circle cx="336" cy="232" r="22" fill="#3a1458"/>
+  <path d="M344 214 l5 11 11 5 -11 5 -5 11 -5 -11 -11 -5 11 -5z" fill="#fff"/>
+  <!-- mulut tertawa lebar + lidah -->
+  <path d="M160 300 q96 120 192 0 z" fill="#3a1458"/>
+  <path d="M214 352 q42 40 84 0 q-6 -30 -42 -30 q-36 0 -42 30z" fill="#ff4f9a"/>
+  <!-- pipi merah -->
+  <ellipse cx="150" cy="300" rx="30" ry="18" fill="#ff4f7a" opacity=".55"/>
+  <ellipse cx="362" cy="300" rx="30" ry="18" fill="#ff4f7a" opacity=".55"/>
+  <!-- tetes keringat lebay -->
+  <path d="M410 120 q22 34 0 52 q-22 -18 0 -52z" fill="#7cd3ff" stroke="#1f6fb8" stroke-width="6"/>
+</svg>

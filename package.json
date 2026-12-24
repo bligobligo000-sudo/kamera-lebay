@@ -1,0 +1,20 @@
+{
+  "name": "kamera-lebay",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Kamera Lebay — kamera lucu di browser: ubah ekspresi wajah dan baju secara langsung",
+  "scripts": {
+    "siapkan": "node scripts/siapkan-mediapipe.mjs",
+    "dev": "npm run siapkan && vite",
+    "build": "npm run siapkan && tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}

@@ -1,0 +1,950 @@
+import './gaya.css';
+import type { FaceLandmarker, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { CapWaktu, muatPendeteksiPose, muatPemisahBaju, muatPendeteksiWajah } from './vision';
+import { PelacakWajah, T, keDunia, sudutBingkai, type JejakWajah } from './wajah';
+import { PRESET, PencampurPreset, doronganPreset, efekOtomatis, type Dorongan, type Rona } from './ekspresi';
+import { FONT_JUDUL, gambarEfekWajah, type EfekId } from './efek';
+import {
+  KOSTUM,
+  MOTIF,
+  WARNA_BAJU,
+  WARNA_RAMBUT,
+  bingkaiDariPose,
+  haluskanBadan,
+  hex,
+  terapkanBingkaiBadan,
+  type BingkaiBadan,
+} from './baju';
+import { Pengolah, type DataRona } from './renderer';
+import { Perekam, bagikanBlob, bisaBagikan, bisaMerekam, ekstensiDari, namaBerkas, unduhBlob } from './rekam';
+
+const $ = <E extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as E;
+
+// ---------- Status ----------
+
+type Kualitas = 'hemat' | 'normal' | 'tajam';
+const KUALITAS: Record<Kualitas, { label: string; w: number; h: number; segTiap: number }> = {
+  hemat: { label: 'Hemat', w: 640, h: 480, segTiap: 3 },
+  normal: { label: 'Normal', w: 1280, h: 720, segTiap: 2 },
+  tajam: { label: 'Tajam', w: 1920, h: 1080, segTiap: 1 },
+};
+const URUTAN_KUALITAS: Kualitas[] = ['hemat', 'normal', 'tajam'];
+
+type JenisBaju = 'asli' | 'warna' | 'motif' | 'kostum';
+const S = {
+  sumber: null as null | 'kamera' | 'berkas',
+  hadap: 'user' as 'user' | 'environment',
+  kualitas: bacaSimpanan('kualitas', 'normal') as Kualitas,
+  kekuatan: 1,
+  baju: { jenis: 'asli' as JenisBaju, warna: '#e2262f', motif: 0, kostum: '' },
+  subBaju: 'warna' as 'warna' | 'motif' | 'kostum',
+  rambut: { id: '', warna: '#ff5fb0', pelangi: false },
+  mic: false,
+};
+if (!KUALITAS[S.kualitas]) S.kualitas = 'normal';
+
+function bacaSimpanan(kunci: string, cadangan: string) {
+  try {
+    return localStorage.getItem(`kamera-lebay:${kunci}`) ?? cadangan;
+  } catch {
+    return cadangan;
+  }
+}
+function tulisSimpanan(kunci: string, nilai: string) {
+  try {
+    localStorage.setItem(`kamera-lebay:${kunci}`, nilai);
+  } catch {
+    /* mode privat: abaikan */
+  }
+}
+
+// ---------- Elemen ----------
+
+const layar = $<HTMLCanvasElement>('#layar');
+const ctx = layar.getContext('2d', { alpha: false })!;
+const videoKamera = document.createElement('video');
+const videoBerkas = document.createElement('video');
+for (const v of [videoKamera, videoBerkas]) {
+  v.playsInline = true;
+  v.setAttribute('playsinline', '');
+  v.autoplay = true;
+  // iOS Safari berhenti memperbarui frame video yang tidak ada di halaman — tempel tapi tak terlihat.
+  v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+  document.body.appendChild(v);
+}
+videoKamera.muted = true;
+let videoAktif: HTMLVideoElement | null = null;
+
+const kanvasKecil = document.createElement('canvas');
+const ctxKecil = kanvasKecil.getContext('2d', { willReadFrequently: true })!;
+const kanvasKostum = document.createElement('canvas');
+const ctxKostum = kanvasKostum.getContext('2d')!;
+
+let pengolah: Pengolah | null = null;
+let galatGrafis = '';
+try {
+  pengolah = new Pengolah();
+} catch (e) {
+  galatGrafis = String((e as Error).message) === 'WEBGL2_TIDAK_ADA'
+    ? 'Browser ini belum mendukung WebGL2. Coba Chrome, Edge, atau Safari versi terbaru.'
+    : 'Grafis browser gagal disiapkan. Coba muat ulang atau pakai browser lain.';
+  console.error(e);
+}
+
+// ---------- AI ----------
+
+let wajah: FaceLandmarker | null = null;
+let pemisah: ImageSegmenter | null = null;
+let pose: PoseLandmarker | null = null;
+let idxBaju = 4;
+let idxRambut = 1;
+const capWajah = new CapWaktu();
+const capPemisah = new CapWaktu();
+const capPose = new CapWaktu();
+const pelacak = new PelacakWajah();
+const campur = new PencampurPreset('normal');
+let wajahTerlihat: JejakWajah[] = [];
+let badan: BingkaiBadan | null = null;
+let badanTerakhir = 0;
+let rataLBaju = 0.45;
+let rataLRambut = 0.3;
+let bingkaiMotif: [number, number, number, number] | null = null;
+
+const tanpaWasm = typeof WebAssembly === 'undefined';
+const janjiWajah = tanpaWasm
+  ? Promise.reject(new Error('WEBASSEMBLY_DIBLOKIR'))
+  : muatPendeteksiWajah((p) => {
+  $('#sambutan-bilah').style.width = `${Math.round(p * 100)}%`;
+  $('#memuat-bilah').style.width = `${Math.round(p * 100)}%`;
+  $('#sambutan-status').textContent = `Menyiapkan AI wajah… ${Math.round(p * 100)}%`;
+});
+janjiWajah
+  .then((fl) => {
+    wajah = fl;
+    $('#sambutan-status').textContent = 'AI siap ✓';
+    $('#sambutan-bilah').style.width = '100%';
+  })
+  .catch((e) => {
+    console.error(e);
+    if (tanpaWasm) {
+      $('#sambutan-status').textContent = 'AI tidak bisa berjalan di browser ini.';
+      tampilkanGalat(
+        'Browser ini memblokir WebAssembly (mesin AI) — biasanya karena "mode keamanan ketat" atau aturan kantor/sekolah. Coba browser lain (Chrome/Safari di HP) atau matikan mode keamanan ketat untuk situs ini.',
+      );
+    } else $('#sambutan-status').textContent = 'AI gagal dimuat — periksa koneksi lalu muat ulang.';
+  });
+
+async function pastikanPemisah() {
+  if (pemisah) return;
+  toast('Menyiapkan pemisah baju & rambut…', 60_000);
+  try {
+    pemisah = await muatPemisahBaju((p) => toast(`Menyiapkan pemisah baju & rambut… ${Math.round(p * 100)}%`, 60_000));
+    const label = pemisah.getLabels().map((l) => l.toLowerCase());
+    const cari = (kata: string, cadangan: number) => {
+      const i = label.findIndex((l) => l.includes(kata));
+      return i >= 0 ? i : cadangan;
+    };
+    idxBaju = cari('cloth', 4);
+    idxRambut = cari('hair', 1);
+    toast('Siap! Tampakkan badan sampai dada 👕');
+  } catch (e) {
+    console.error(e);
+    toast('Gagal memuat pemisah baju. Periksa koneksi.');
+  }
+}
+
+async function pastikanPose() {
+  if (pose) return;
+  try {
+    pose = await muatPendeteksiPose();
+  } catch (e) {
+    console.error(e);
+    toast('Gagal memuat pelacak badan untuk kostum.');
+  }
+}
+
+// ---------- Sumber video ----------
+
+let aliranKamera: MediaStream | null = null;
+
+function hentikanKamera() {
+  aliranKamera?.getTracks().forEach((t) => t.stop());
+  aliranKamera = null;
+  videoKamera.srcObject = null;
+}
+
+async function mulaiKamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    tampilkanGalat(
+      window.isSecureContext
+        ? 'Browser ini tidak mendukung kamera. Coba Chrome atau Safari terbaru — atau pakai video dari galeri.'
+        : 'Kamera hanya bisa dipakai lewat alamat https://. Buka lewat tautan resmi.',
+    );
+    return false;
+  }
+  hentikanKamera();
+  videoBerkas.pause();
+  const k = KUALITAS[S.kualitas];
+  try {
+    aliranKamera = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: S.hadap, width: { ideal: k.w }, height: { ideal: k.h }, frameRate: { ideal: 30, max: 30 } },
+      audio: false,
+    });
+  } catch (e) {
+    const nama = (e as DOMException).name;
+    tampilkanGalat(
+      nama === 'NotAllowedError'
+        ? 'Izin kamera ditolak. Ketuk ikon gembok/kamera di bilah alamat → izinkan Kamera, lalu coba lagi.'
+        : nama === 'NotFoundError' || nama === 'OverconstrainedError'
+          ? 'Kamera tidak ditemukan. Pakai video dari galeri saja.'
+          : nama === 'NotReadableError'
+            ? 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu lalu coba lagi.'
+            : 'Kamera gagal dibuka. Coba muat ulang halaman.',
+    );
+    return false;
+  }
+  videoKamera.srcObject = aliranKamera;
+  await videoKamera.play().catch(() => undefined);
+  videoAktif = videoKamera;
+  S.sumber = 'kamera';
+  pelacak.kosongkan();
+  badan = null;
+  perbaruiTombolSumber();
+  navigator.mediaDevices
+    .enumerateDevices()
+    .then((d) => ($('#btn-ganti-kamera').hidden = d.filter((x) => x.kind === 'videoinput').length < 2))
+    .catch(() => undefined);
+  return true;
+}
+
+let audioKonteks: AudioContext | null = null;
+let tujuanSuaraBerkas: MediaStreamAudioDestinationNode | null = null;
+
+function siapkanSuaraBerkas() {
+  if (audioKonteks) {
+    audioKonteks.resume().catch(() => undefined);
+    return;
+  }
+  try {
+    audioKonteks = new AudioContext();
+    const sumber = audioKonteks.createMediaElementSource(videoBerkas);
+    tujuanSuaraBerkas = audioKonteks.createMediaStreamDestination();
+    sumber.connect(tujuanSuaraBerkas);
+    sumber.connect(audioKonteks.destination);
+  } catch (e) {
+    console.warn('Suara video tidak bisa direkam:', e);
+  }
+}
+
+let urlBerkas = '';
+async function pakaiBerkas(berkas: File) {
+  hentikanKamera();
+  if (urlBerkas) URL.revokeObjectURL(urlBerkas);
+  urlBerkas = URL.createObjectURL(berkas);
+  siapkanSuaraBerkas();
+  videoBerkas.src = urlBerkas;
+  videoBerkas.loop = true;
+  videoBerkas.muted = false;
+  try {
+    await videoBerkas.play();
+  } catch {
+    videoBerkas.muted = true;
+    await videoBerkas.play().catch(() => undefined);
+  }
+  videoAktif = videoBerkas;
+  S.sumber = 'berkas';
+  pelacak.kosongkan();
+  badan = null;
+  $('#btn-ganti-kamera').hidden = true;
+  perbaruiTombolSumber();
+  toast('Ketuk video untuk jeda/putar ▶');
+}
+
+function perbaruiTombolSumber() {
+  const tombol = $('#btn-sumber');
+  const berkas = S.sumber === 'berkas';
+  tombol.textContent = berkas ? '📷' : '🎞️';
+  tombol.title = berkas ? 'Kembali ke kamera' : 'Pakai video dari galeri';
+  tombol.setAttribute('aria-label', tombol.title);
+}
+
+// ---------- Pengolahan per frame ----------
+
+let frameBaru = true;
+let generasiRVFC = 0;
+function pasangPenandaFrame() {
+  const v = videoAktif;
+  const gen = ++generasiRVFC;
+  if (!v || !('requestVideoFrameCallback' in v)) return;
+  const tanda = () => {
+    if (gen !== generasiRVFC || v !== videoAktif) return;
+    frameBaru = true;
+    v.requestVideoFrameCallback(tanda);
+  };
+  v.requestVideoFrameCallback(tanda);
+}
+
+let nomorFrame = 0;
+let waktuLalu = 0;
+let videoLalu: HTMLVideoElement | null = null;
+let hitungDeteksi = 0;
+let detikFps = 0;
+let detikLambat = 0;
+let sudahTurunOtomatis = false;
+let tanpaWajahSejak = 0;
+
+function ukurKerja(v: HTMLVideoElement) {
+  // Batasi sisi terpanjang supaya HP tidak kepanasan.
+  const maks = S.kualitas === 'tajam' ? 1920 : S.kualitas === 'normal' ? 1280 : 720;
+  const skala = Math.min(1, maks / Math.max(v.videoWidth, v.videoHeight));
+  return { W: Math.round(v.videoWidth * skala), H: Math.round(v.videoHeight * skala) };
+}
+
+function jalankanPemisah() {
+  if (!pemisah) return;
+  const lebar = kanvasKecil.width;
+  const tinggi = kanvasKecil.height;
+  pemisah.segmentForVideo(kanvasKecil, capPemisah.berikut(), (hasil) => {
+    const masker = hasil.confidenceMasks;
+    if (!masker?.length) return;
+    const mb = masker[idxBaju];
+    const mr = masker[idxRambut];
+    if (!mb || !mr) return;
+    const w = mb.width;
+    const h = mb.height;
+    const baju = mb.getAsFloat32Array();
+    const rambut = mr.getAsFloat32Array();
+    const data = new Uint8Array(w * h * 2);
+    const px = ctxKecil.getImageData(0, 0, lebar, tinggi).data;
+    let jmlB = 0;
+    let totB = 0;
+    let jmlR = 0;
+    let totR = 0;
+    for (let y = 0; y < h; y++) {
+      const sy = Math.min(tinggi - 1, Math.floor((y * tinggi) / h));
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        data[i * 2] = baju[i] * 255;
+        data[i * 2 + 1] = rambut[i] * 255;
+        if (baju[i] > 0.6 || rambut[i] > 0.6) {
+          const sx = Math.min(lebar - 1, Math.floor((x * lebar) / w));
+          const k = (sy * lebar + sx) * 4;
+          const L = (0.299 * px[k] + 0.587 * px[k + 1] + 0.114 * px[k + 2]) / 255;
+          if (baju[i] > 0.6) {
+            jmlB++;
+            totB += L;
+          } else {
+            jmlR++;
+            totR += L;
+          }
+        }
+      }
+    }
+    pengolah?.aturMasker(data, w, h);
+    if (jmlB > 30) rataLBaju += (totB / jmlB - rataLBaju) * 0.3;
+    if (jmlR > 30) rataLRambut += (totR / jmlR - rataLRambut) * 0.3;
+  });
+}
+
+function jalankanPose(W: number, H: number, cermin: boolean, waktu: number) {
+  if (!pose) return;
+  const hasil = pose.detectForVideo(kanvasKecil, capPose.berikut());
+  const lm = hasil.landmarks?.[0];
+  if (lm) {
+    const b = bingkaiDariPose(lm, W, H, cermin);
+    if (b) {
+      badan = haluskanBadan(badan, b);
+      badanTerakhir = waktu;
+    }
+  }
+  hasil.close();
+  if (waktu - badanTerakhir > 0.8) badan = null;
+}
+
+function gambarTandaAir(W: number, H: number) {
+  const u = Math.max(13, Math.round(Math.min(W, H) * 0.032));
+  ctx.save();
+  ctx.font = `700 ${u}px ${FONT_JUDUL}`;
+  const teks = 'Kamera Lebay · AI';
+  const lebar = ctx.measureText(teks).width;
+  const x = W - lebar - u * 1.6;
+  const y = H - u * 2.1;
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath();
+  // roundRect belum ada di browser lama — jangan sampai membuat gambar macet.
+  if (ctx.roundRect) ctx.roundRect(x - u * 0.6, y - u * 0.15, lebar + u * 1.2, u * 1.45, u * 0.7);
+  else ctx.rect(x - u * 0.6, y - u * 0.15, lebar + u * 1.2, u * 1.45);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.textBaseline = 'top';
+  ctx.fillText(teks, x, y + u * 0.05);
+  ctx.restore();
+}
+
+function langkah(sekarang: number) {
+  requestAnimationFrame(langkah);
+  const v = videoAktif;
+  if (!v || !pengolah || v.readyState < 2 || !v.videoWidth) return;
+  if (v !== videoLalu) {
+    videoLalu = v;
+    frameBaru = true;
+    pasangPenandaFrame();
+  }
+  if (pengolah.hilang) return;
+
+  const waktu = sekarang / 1000;
+  const dt = Math.min(0.1, waktuLalu ? waktu - waktuLalu : 1 / 30);
+  waktuLalu = waktu;
+  const { W, H } = ukurKerja(v);
+  if (layar.width !== W || layar.height !== H) {
+    layar.width = W;
+    layar.height = H;
+  }
+  pengolah.aturUkuran(W, H);
+  const cermin = S.sumber === 'kamera' && S.hadap === 'user';
+  const adaRVFC = 'requestVideoFrameCallback' in v;
+  const baru = adaRVFC ? frameBaru : true;
+  frameBaru = false;
+
+  // 1) Deteksi wajah (hanya saat ada frame video baru).
+  if (baru && wajah) {
+    nomorFrame++;
+    try {
+      const r = wajah.detectForVideo(v, capWajah.berikut());
+      wajahTerlihat = pelacak.perbarui(r.faceLandmarks, r.faceBlendshapes?.map((k) => k.categories), W, H, cermin, waktu);
+      hitungDeteksi++;
+    } catch (e) {
+      console.warn('Deteksi wajah gagal:', e);
+    }
+
+    // 2) Pemisah baju/rambut & pose (bergiliran supaya ringan).
+    const perluPemisah = pemisah && (S.baju.jenis !== 'asli' || S.rambut.id);
+    const perluPose = pose && S.baju.jenis === 'kostum';
+    if (perluPemisah || perluPose) {
+      const skala = 256 / Math.max(W, H);
+      const lk = Math.max(16, Math.round(W * skala));
+      const tk = Math.max(16, Math.round(H * skala));
+      if (kanvasKecil.width !== lk || kanvasKecil.height !== tk) {
+        kanvasKecil.width = lk;
+        kanvasKecil.height = tk;
+      }
+      ctxKecil.drawImage(v, 0, 0, lk, tk);
+      try {
+        if (perluPemisah && nomorFrame % KUALITAS[S.kualitas].segTiap === 0) jalankanPemisah();
+        if (perluPose && nomorFrame % 2 === 1) jalankanPose(W, H, cermin, waktu);
+      } catch (e) {
+        console.warn('Pemisah/pose gagal:', e);
+      }
+    }
+  }
+
+  // FPS deteksi: turunkan kualitas otomatis sekali bila perangkat kewalahan.
+  if (waktu - detikFps >= 1) {
+    const fps = hitungDeteksi / (waktu - detikFps || 1);
+    detikFps = waktu;
+    hitungDeteksi = 0;
+    detikLambat = fps < 11 && S.sumber === 'kamera' ? detikLambat + 1 : 0;
+    if (detikLambat >= 4 && !sudahTurunOtomatis && S.kualitas !== 'hemat') {
+      sudahTurunOtomatis = true;
+      aturKualitas(URUTAN_KUALITAS[URUTAN_KUALITAS.indexOf(S.kualitas) - 1]);
+      toast('Perangkat agak berat — kualitas diturunkan supaya lancar.');
+    }
+  }
+
+  // 3) Ekspresi: kumpulkan dorongan piksel, efek, rona, getaran.
+  const presetAktif = campur.langkah(dt);
+  const dorongan: Dorongan[] = [];
+  const rona: DataRona[] = [];
+  const efekPerWajah: Map<EfekId, number>[] = [];
+  let getar = 0;
+  for (const j of wajahTerlihat) {
+    const efek = new Map<EfekId, number>();
+    let ronaTerkuat: { r: Rona; k: number } | null = null;
+    for (const [p, bobot] of presetAktif) {
+      if (p.id === 'normal') continue;
+      dorongan.push(...doronganPreset(p, bobot, j, S.kekuatan, waktu));
+      const info = p.otomatis ? efekOtomatis(j) : { efek: p.efek, rona: p.rona, getar: p.getar ?? 0 };
+      for (const e of info.efek) efek.set(e, Math.max(efek.get(e) ?? 0, bobot));
+      if (info.rona && (!ronaTerkuat || info.rona.kuat * bobot > ronaTerkuat.k)) ronaTerkuat = { r: info.rona, k: info.rona.kuat * bobot };
+      getar = Math.max(getar, info.getar * bobot);
+    }
+    efekPerWajah.push(efek);
+    if (ronaTerkuat) {
+      const f = j.bingkai;
+      const c = keDunia(f, 0, 0.05);
+      rona.push({
+        x: c.x,
+        y: c.y,
+        rx: 0.56 * f.s,
+        ry: 0.74 * f.s,
+        sudut: sudutBingkai(f),
+        warna: ronaTerkuat.r.warna,
+        kuat: ronaTerkuat.k * Math.min(1.3, S.kekuatan),
+        atasSaja: !!ronaTerkuat.r.atasSaja,
+      });
+    }
+  }
+
+  // 4) Motif ikut bergerak bersama badan (dijangkarkan ke dagu & ukuran wajah).
+  const utama = wajahTerlihat[0];
+  const targetMotif: [number, number, number, number] = utama
+    ? [utama.titik[T.dagu].x, utama.titik[T.dagu].y, utama.bingkai.s, sudutBingkai(utama.bingkai)]
+    : [W / 2, H / 2, Math.min(W, H) * 0.3, 0];
+  bingkaiMotif = bingkaiMotif ? (bingkaiMotif.map((n, i) => n + (targetMotif[i] - n) * 0.25) as typeof bingkaiMotif) : targetMotif;
+
+  // 5) Kostum lapisan dalam → tekstur (dipotong sesuai area baju di shader).
+  const kostum = S.baju.jenis === 'kostum' ? KOSTUM.find((k) => k.id === S.baju.kostum) : undefined;
+  const adaKostumDalam = !!(kostum?.dalam && badan);
+  if (adaKostumDalam) {
+    const kw = Math.round(W / 2);
+    const kh = Math.round(H / 2);
+    if (kanvasKostum.width !== kw || kanvasKostum.height !== kh) {
+      kanvasKostum.width = kw;
+      kanvasKostum.height = kh;
+    }
+    ctxKostum.setTransform(1, 0, 0, 1, 0, 0);
+    ctxKostum.clearRect(0, 0, kw, kh);
+    ctxKostum.scale(kw / W, kh / H);
+    terapkanBingkaiBadan(ctxKostum, badan!);
+    kostum!.dalam!(ctxKostum, waktu);
+    pengolah.aturKostum(kanvasKostum);
+  }
+
+  const mau = S.baju.jenis;
+  pengolah.gambar(v, {
+    cermin,
+    waktu,
+    dorongan,
+    baju: {
+      mode: mau === 'warna' ? 1 : mau === 'motif' ? 2 : 0,
+      warna: hex(S.baju.warna),
+      motif: S.baju.motif,
+      rataL: rataLBaju,
+      bingkai: bingkaiMotif,
+    },
+    rambut: { mode: S.rambut.id ? (S.rambut.pelangi ? 2 : 1) : 0, warna: hex(S.rambut.warna), rataL: rataLRambut },
+    rona,
+    adaKostum: adaKostumDalam,
+    klipKostum: 1,
+  });
+
+  // 6) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + efek + tanda air.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const amp = getar * 0.012 * Math.min(W, H) * Math.min(1.5, S.kekuatan);
+  if (amp > 0.5) {
+    const dx = (Math.random() * 2 - 1) * amp;
+    const dy = (Math.random() * 2 - 1) * amp;
+    ctx.translate(W / 2 + dx, H / 2 + dy);
+    ctx.scale(1.03, 1.03);
+    ctx.translate(-W / 2, -H / 2);
+  }
+  ctx.drawImage(pengolah.kanvas, 0, 0, W, H);
+  if (kostum?.luar && badan) {
+    ctx.save();
+    terapkanBingkaiBadan(ctx, badan);
+    kostum.luar(ctx, waktu);
+    ctx.restore();
+  }
+  wajahTerlihat.forEach((j, i) => gambarEfekWajah(ctx, j, efekPerWajah[i], waktu, dt));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  gambarTandaAir(W, H);
+  perbaruiPetunjuk(waktu);
+  perbaruiLencanaRekam();
+}
+
+function perbaruiPetunjuk(waktu: number) {
+  const el = $('#petunjuk');
+  let pesan = '';
+  if (!wajah) pesan = 'Menyiapkan AI wajah…';
+  else if (wajahTerlihat.length === 0 && campur.aktif !== 'normal') {
+    if (!tanpaWajahSejak) tanpaWajahSejak = waktu;
+    if (waktu - tanpaWajahSejak > 1.2) pesan = 'Arahkan wajah ke kamera 👀';
+  } else tanpaWajahSejak = 0;
+  if (!pesan && S.baju.jenis === 'kostum' && pose && !badan) pesan = 'Mundur sedikit — tampakkan bahu untuk kostum 🧍';
+  if (el.textContent !== pesan) el.textContent = pesan;
+  el.hidden = !pesan;
+}
+
+// ---------- Rekam & foto ----------
+
+const perekam = new Perekam();
+let suaraMic: MediaStream | null = null;
+let hasilSekarang: { blob: Blob; nama: string; url: string } | null = null;
+
+async function mulaiRekam() {
+  if (!bisaMerekam()) {
+    toast('Browser ini belum bisa merekam video. Coba Chrome/Safari terbaru.');
+    return;
+  }
+  const trek: MediaStreamTrack[] = [];
+  if (S.sumber === 'berkas') {
+    siapkanSuaraBerkas();
+    if (tujuanSuaraBerkas) trek.push(...tujuanSuaraBerkas.stream.getAudioTracks());
+    videoBerkas.loop = false;
+    videoBerkas.currentTime = 0;
+    await videoBerkas.play().catch(() => undefined);
+  } else if (S.mic) {
+    try {
+      suaraMic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      trek.push(...suaraMic.getAudioTracks());
+    } catch {
+      toast('Mikrofon tidak diizinkan — merekam tanpa suara.');
+    }
+  }
+  try {
+    perekam.mulai(layar, trek);
+  } catch (e) {
+    console.error(e);
+    toast('Gagal mulai merekam.');
+    return;
+  }
+  $('#btn-rekam').classList.add('aktif');
+  $('#btn-rekam').setAttribute('aria-label', 'Berhenti merekam');
+}
+
+async function berhentiRekam() {
+  if (!perekam.aktif) return;
+  $('#btn-rekam').classList.remove('aktif');
+  $('#btn-rekam').setAttribute('aria-label', 'Mulai rekam video');
+  const blob = await perekam.berhenti();
+  suaraMic?.getTracks().forEach((t) => t.stop());
+  suaraMic = null;
+  if (S.sumber === 'berkas') {
+    videoBerkas.loop = true;
+    videoBerkas.play().catch(() => undefined);
+  }
+  if (blob.size < 1000) {
+    toast('Rekaman terlalu pendek.');
+    return;
+  }
+  tampilkanHasil(blob, namaBerkas(ekstensiDari(blob.type)));
+}
+
+videoBerkas.addEventListener('ended', () => {
+  if (perekam.aktif) berhentiRekam();
+});
+
+function perbaruiLencanaRekam() {
+  const el = $('#lencana-rekam');
+  el.hidden = !perekam.aktif;
+  if (!perekam.aktif) return;
+  const d = Math.floor(perekam.durasi);
+  el.querySelector('span')!.textContent = `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`;
+  // Batas 3 menit supaya memori HP aman.
+  if (d >= 180) berhentiRekam();
+}
+
+function ambilFoto() {
+  if (!videoAktif) return;
+  layar.toBlob((blob) => blob && tampilkanHasil(blob, namaBerkas('jpg')), 'image/jpeg', 0.92);
+  const kilat = document.createElement('div');
+  kilat.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:.85;z-index:30;pointer-events:none;transition:opacity .35s';
+  document.body.appendChild(kilat);
+  requestAnimationFrame(() => (kilat.style.opacity = '0'));
+  setTimeout(() => kilat.remove(), 400);
+}
+
+function tampilkanHasil(blob: Blob, nama: string) {
+  tutupHasil();
+  const url = URL.createObjectURL(blob);
+  hasilSekarang = { blob, nama, url };
+  const wadah = $('#hasil-media');
+  wadah.innerHTML = '';
+  if (blob.type.startsWith('video')) {
+    const v = document.createElement('video');
+    v.src = url;
+    v.controls = true;
+    v.playsInline = true;
+    v.loop = true;
+    v.autoplay = true;
+    wadah.appendChild(v);
+  } else {
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = 'Hasil foto';
+    wadah.appendChild(img);
+  }
+  $('#hasil-bagikan').hidden = !bisaBagikan(blob, nama);
+  $<HTMLDialogElement>('#dlg-hasil').showModal();
+}
+
+function tutupHasil() {
+  if (hasilSekarang) URL.revokeObjectURL(hasilSekarang.url);
+  hasilSekarang = null;
+  $('#hasil-media').innerHTML = '';
+}
+
+$('#hasil-simpan').addEventListener('click', () => {
+  if (!hasilSekarang) return;
+  unduhBlob(hasilSekarang.blob, hasilSekarang.nama);
+  toast('Tersimpan ✓ Cek folder Unduhan.');
+});
+$('#hasil-bagikan').addEventListener('click', async () => {
+  if (!hasilSekarang) return;
+  try {
+    await bagikanBlob(hasilSekarang.blob, hasilSekarang.nama);
+  } catch (e) {
+    if ((e as DOMException).name !== 'AbortError') toast('Gagal membagikan — coba Simpan dulu.');
+  }
+});
+$('#hasil-buang').addEventListener('click', () => $<HTMLDialogElement>('#dlg-hasil').close());
+$('#dlg-hasil').addEventListener('close', tutupHasil);
+
+// ---------- Antarmuka ----------
+
+let pengatur: ReturnType<typeof setTimeout> | undefined;
+function toast(pesan: string, lama = 2600) {
+  const el = $('#toast');
+  el.textContent = pesan;
+  el.classList.add('tampil');
+  clearTimeout(pengatur);
+  pengatur = setTimeout(() => el.classList.remove('tampil'), lama);
+}
+
+function tampilkanGalat(pesan: string) {
+  const el = $('#sambutan-galat');
+  el.textContent = pesan;
+  el.hidden = false;
+  $('#sambutan').hidden = false;
+}
+
+interface ItemChip {
+  id: string;
+  nama: string;
+  emoji?: string;
+  warna?: string;
+  pelangi?: boolean;
+}
+
+function isiCarousel(wadah: HTMLElement, item: ItemChip[], aktif: string, pilih: (id: string, el: HTMLButtonElement) => void) {
+  wadah.innerHTML = '';
+  for (const it of item) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.dataset.id = it.id;
+    b.setAttribute('aria-pressed', String(it.id === aktif));
+    const ikon = document.createElement('span');
+    if (it.warna) {
+      ikon.className = 'bulat';
+      ikon.style.background = it.pelangi ? 'conic-gradient(red, orange, yellow, lime, cyan, blue, magenta, red)' : it.warna;
+    } else {
+      ikon.className = 'em';
+      ikon.textContent = it.emoji ?? '';
+    }
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = it.nama;
+    b.append(ikon, nm);
+    b.addEventListener('click', () => {
+      wadah.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+      b.setAttribute('aria-pressed', 'true');
+      pilih(it.id, b);
+    });
+    wadah.appendChild(b);
+  }
+}
+
+function bangunEkspresi() {
+  isiCarousel(
+    $('#daftar-ekspresi'),
+    PRESET.map((p) => ({ id: p.id, nama: p.nama, emoji: p.emoji })),
+    campur.aktif,
+    (id) => {
+      campur.aktif = id;
+      if (id === 'otomatis') toast('Coba senyum, cemberut, melotot, atau mangap 😆');
+    },
+  );
+}
+
+const ASLI: ItemChip = { id: 'asli', nama: 'Asli', emoji: '🚫' };
+
+function bangunBaju() {
+  const wadah = $('#daftar-baju');
+  const sub = S.subBaju;
+  document.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sub === sub)));
+  const aktifSaatIni = (jenis: JenisBaju, id: string) => (S.baju.jenis === jenis ? id : S.baju.jenis === 'asli' ? 'asli' : '');
+  if (sub === 'warna') {
+    const kustom: ItemChip = { id: 'kustom', nama: 'Pilih Sendiri', emoji: '🎨' };
+    const item: ItemChip[] = [ASLI, ...WARNA_BAJU.map((w) => ({ id: w.hex, nama: w.nama, warna: w.hex })), kustom];
+    isiCarousel(wadah, item, aktifSaatIni('warna', S.baju.warna), (id) => {
+      if (id === 'asli') return pilihBaju('asli');
+      if (id === 'kustom') {
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.value = S.baju.warna;
+        input.style.cssText = 'position:fixed;left:50%;bottom:120px;width:1px;height:1px;opacity:0';
+        input.addEventListener('input', () => {
+          S.baju.warna = input.value;
+          pilihBaju('warna');
+        });
+        input.addEventListener('change', () => input.remove());
+        document.body.appendChild(input);
+        input.click();
+        return;
+      }
+      S.baju.warna = id;
+      pilihBaju('warna');
+    });
+  } else if (sub === 'motif') {
+    const item: ItemChip[] = [ASLI, ...MOTIF.map((m) => ({ id: String(m.no), nama: m.nama, emoji: m.emoji }))];
+    isiCarousel(wadah, item, aktifSaatIni('motif', String(S.baju.motif)), (id) => {
+      if (id === 'asli') return pilihBaju('asli');
+      S.baju.motif = Number(id);
+      pilihBaju('motif');
+    });
+  } else {
+    const item: ItemChip[] = [ASLI, ...KOSTUM.map((k) => ({ id: k.id, nama: k.nama, emoji: k.emoji }))];
+    isiCarousel(wadah, item, aktifSaatIni('kostum', S.baju.kostum), (id) => {
+      if (id === 'asli') return pilihBaju('asli');
+      S.baju.kostum = id;
+      pilihBaju('kostum');
+    });
+  }
+}
+
+function pilihBaju(jenis: JenisBaju) {
+  S.baju.jenis = jenis;
+  if (jenis === 'asli') return;
+  const kostum = KOSTUM.find((k) => k.id === S.baju.kostum);
+  if (jenis !== 'kostum' || kostum?.dalam) pastikanPemisah();
+  if (jenis === 'kostum') pastikanPose();
+}
+
+function bangunRambut() {
+  const item: ItemChip[] = [ASLI, ...WARNA_RAMBUT.map((w) => ({ id: w.id, nama: w.nama, warna: w.hex, pelangi: w.pelangi }))];
+  isiCarousel($('#daftar-rambut'), item, S.rambut.id || 'asli', (id) => {
+    if (id === 'asli') {
+      S.rambut.id = '';
+      return;
+    }
+    const w = WARNA_RAMBUT.find((x) => x.id === id)!;
+    S.rambut = { id, warna: w.hex, pelangi: !!w.pelangi };
+    pastikanPemisah();
+  });
+}
+
+document.querySelectorAll<HTMLButtonElement>('.tab [data-tab]').forEach((tombol) =>
+  tombol.addEventListener('click', () => {
+    const tab = tombol.dataset.tab!;
+    document.querySelectorAll('.tab [data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t === tombol)));
+    document.querySelectorAll<HTMLElement>('[data-isi]').forEach((el) => (el.hidden = el.dataset.isi !== tab));
+  }),
+);
+
+document.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((tombol) =>
+  tombol.addEventListener('click', () => {
+    S.subBaju = tombol.dataset.sub as typeof S.subBaju;
+    bangunBaju();
+  }),
+);
+
+const penggeser = $<HTMLInputElement>('#kekuatan');
+penggeser.addEventListener('input', () => {
+  S.kekuatan = Number(penggeser.value);
+  $('#nilai-kekuatan').textContent = `${S.kekuatan.toFixed(1)}×`;
+});
+
+function aturKualitas(k: Kualitas) {
+  S.kualitas = k;
+  tulisSimpanan('kualitas', k);
+  $('#btn-kualitas').textContent = KUALITAS[k].label;
+  if (S.sumber === 'kamera') mulaiKamera();
+}
+$('#btn-kualitas').textContent = KUALITAS[S.kualitas].label;
+$('#btn-kualitas').addEventListener('click', () => {
+  const berikut = URUTAN_KUALITAS[(URUTAN_KUALITAS.indexOf(S.kualitas) + 1) % URUTAN_KUALITAS.length];
+  aturKualitas(berikut);
+  toast(`Kualitas: ${KUALITAS[berikut].label}`);
+});
+
+$('#btn-ganti-kamera').addEventListener('click', () => {
+  S.hadap = S.hadap === 'user' ? 'environment' : 'user';
+  mulaiKamera();
+});
+
+const inputBerkas = $<HTMLInputElement>('#file-video');
+inputBerkas.addEventListener('change', () => {
+  const berkas = inputBerkas.files?.[0];
+  inputBerkas.value = '';
+  if (!berkas) return;
+  $('#sambutan').hidden = true;
+  tungguAI().then(() => pakaiBerkas(berkas));
+});
+
+$('#btn-sumber').addEventListener('click', () => {
+  if (S.sumber === 'berkas') mulaiKamera();
+  else inputBerkas.click();
+});
+
+$('#panggung').addEventListener('click', (e) => {
+  if (S.sumber !== 'berkas' || e.target !== layar) return;
+  if (videoBerkas.paused) videoBerkas.play().catch(() => undefined);
+  else if (!perekam.aktif) videoBerkas.pause();
+});
+
+$('#btn-mic').addEventListener('click', () => {
+  S.mic = !S.mic;
+  const b = $('#btn-mic');
+  b.setAttribute('aria-pressed', String(S.mic));
+  b.textContent = S.mic ? '🎤' : '🔇';
+  toast(S.mic ? 'Rekaman akan memakai suara mikrofon 🎤' : 'Rekaman tanpa suara mikrofon');
+});
+
+$('#btn-rekam').addEventListener('click', () => (perekam.aktif ? berhentiRekam() : mulaiRekam()));
+$('#btn-foto').addEventListener('click', ambilFoto);
+
+$('#btn-info').addEventListener('click', () => $<HTMLDialogElement>('#dlg-info').showModal());
+document.querySelectorAll('[data-tutup]').forEach((b) =>
+  b.addEventListener('click', () => (b.closest('dialog') as HTMLDialogElement).close()),
+);
+
+async function tungguAI() {
+  if (wajah) return;
+  const memuat = $('#memuat');
+  memuat.hidden = false;
+  $('#memuat-teks').textContent = 'Menyiapkan AI wajah (sekali saja)…';
+  try {
+    await janjiWajah;
+  } catch {
+    $('#memuat-teks').textContent = 'AI gagal dimuat. Periksa koneksi lalu muat ulang halaman.';
+    return;
+  }
+  memuat.hidden = true;
+}
+
+$('#btn-mulai').addEventListener('click', async () => {
+  const tombol = $<HTMLButtonElement>('#btn-mulai');
+  tombol.disabled = true;
+  $('#sambutan-galat').hidden = true;
+  const ok = await mulaiKamera();
+  tombol.disabled = false;
+  if (!ok) return;
+  $('#sambutan').hidden = true;
+  await tungguAI();
+});
+$('#btn-mulai-berkas').addEventListener('click', () => inputBerkas.click());
+
+// ---------- Mulai ----------
+
+if (galatGrafis) {
+  tampilkanGalat(galatGrafis);
+  $<HTMLButtonElement>('#btn-mulai').disabled = true;
+  $<HTMLButtonElement>('#btn-mulai-berkas').disabled = true;
+}
+if (/Instagram|FBAN|FBAV|TikTok|Line\//i.test(navigator.userAgent)) {
+  tampilkanGalat('Kamu membuka dari dalam aplikasi. Kalau kamera tidak muncul, ketuk ⋯ lalu "Buka di browser" (Chrome/Safari).');
+}
+
+bangunEkspresi();
+bangunBaju();
+bangunRambut();
+requestAnimationFrame(langkah);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && perekam.aktif) berhentiRekam();
+});
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => undefined));
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Kamera Lebay — Bikin Mukamu Lebay!</title>
+    <meta name="description" content="Kamera lucu gratis di browser: ubah ekspresi jadi senyum, ngakak, marah, nangis kejer, kaget — plus ganti warna & motif baju. Semua diproses di perangkatmu." />
+    <meta name="theme-color" content="#120d1d" />
+    <meta property="og:title" content="Kamera Lebay — Bikin Mukamu Lebay!" />
+    <meta property="og:description" content="Senyum, marah, nangis kejer, kaget, mata berbinar, ganti baju loreng/batik/jersey — langsung di kamera, gratis, tanpa install." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://bligobligo000-sudo.github.io/kamera-lebay/" />
+    <meta property="og:image" content="https://bligobligo000-sudo.github.io/kamera-lebay/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="ikon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="ikon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="atas">
+        <div class="logo" aria-label="Kamera Lebay"><span class="logo-ikon">😜</span>Kamera<b>Lebay</b></div>
+        <div class="aksi-atas">
+          <button id="btn-kualitas" class="pil" type="button" title="Kualitas gambar">Normal</button>
+          <button id="btn-ganti-kamera" class="ikon-btn" type="button" title="Ganti kamera depan/belakang" aria-label="Ganti kamera" hidden>🔄</button>
+          <button id="btn-sumber" class="ikon-btn" type="button" title="Pakai video dari galeri" aria-label="Pakai video dari galeri">🎞️</button>
+          <button id="btn-info" class="ikon-btn" type="button" title="Cara pakai & privasi" aria-label="Info">❔</button>
+        </div>
+      </header>
+
+      <main id="panggung">
+        <canvas id="layar" aria-label="Pratinjau kamera"></canvas>
+        <div id="lencana-rekam" class="lencana-rekam" hidden><i></i><span>00:00</span></div>
+        <div id="petunjuk" class="petunjuk" hidden></div>
+        <div id="memuat" class="memuat" hidden>
+          <div class="pemutar"></div>
+          <p id="memuat-teks">Menyiapkan AI…</p>
+          <div class="bilah"><i id="memuat-bilah"></i></div>
+        </div>
+      </main>
+
+      <section id="panel" aria-label="Pilihan efek">
+        <nav class="tab" role="tablist">
+          <button type="button" role="tab" data-tab="ekspresi" aria-selected="true">😄 Ekspresi</button>
+          <button type="button" role="tab" data-tab="baju" aria-selected="false">👕 Baju</button>
+          <button type="button" role="tab" data-tab="rambut" aria-selected="false">💇 Rambut</button>
+        </nav>
+
+        <div class="isi-tab" data-isi="ekspresi">
+          <div class="carousel" id="daftar-ekspresi"></div>
+          <label class="penggeser">
+            <span>Kekuatan</span>
+            <input type="range" id="kekuatan" min="0.5" max="2" step="0.1" value="1" />
+            <output id="nilai-kekuatan">1.0×</output>
+          </label>
+        </div>
+
+        <div class="isi-tab" data-isi="baju" hidden>
+          <div class="sub-tab" role="tablist">
+            <button type="button" data-sub="warna" aria-selected="true">Warna</button>
+            <button type="button" data-sub="motif" aria-selected="false">Motif</button>
+            <button type="button" data-sub="kostum" aria-selected="false">Kostum</button>
+          </div>
+          <div class="carousel" id="daftar-baju"></div>
+          <p class="catatan">Tips: tampakkan badan sampai dada supaya baju terdeteksi.</p>
+        </div>
+
+        <div class="isi-tab" data-isi="rambut" hidden>
+          <div class="carousel" id="daftar-rambut"></div>
+          <p class="catatan">Paling bagus kalau rambut terlihat jelas & cahaya terang.</p>
+        </div>
+
+        <div class="kontrol">
+          <button id="btn-mic" class="ikon-btn besar" type="button" aria-pressed="false" title="Rekam dengan suara">🔇</button>
+          <button id="btn-rekam" class="tombol-rekam" type="button" aria-label="Mulai rekam video"><span></span></button>
+          <button id="btn-foto" class="ikon-btn besar" type="button" title="Ambil foto" aria-label="Ambil foto">📸</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="sambutan" class="sambutan">
+      <div class="melayang" aria-hidden="true">
+        <span>😄</span><span>😭</span><span>😡</span><span>😱</span><span>😍</span><span>🤣</span><span>🤩</span><span>😳</span>
+      </div>
+      <div class="kartu-sambutan">
+        <div class="logo besar"><span class="logo-ikon">😜</span>Kamera<b>Lebay</b></div>
+        <h1>Bikin mukamu <em>lebay</em>!</h1>
+        <p class="tagline">Senyum, ngakak, marah membara, nangis kejer, kaget — plus ganti baju loreng, batik, atau jersey. Langsung di kamera.</p>
+        <button id="btn-mulai" class="tombol-utama" type="button">▶ Mulai Kamera</button>
+        <button id="btn-mulai-berkas" class="tombol-kedua" type="button">🎞️ Pakai video dari galeri</button>
+        <div class="status-ai"><div class="bilah kecil"><i id="sambutan-bilah"></i></div><span id="sambutan-status">Menyiapkan AI…</span></div>
+        <p id="sambutan-galat" class="galat" hidden></p>
+        <p class="privasi">🔒 Semua diproses di perangkatmu. Video & wajahmu <b>tidak dikirim</b> ke server mana pun.</p>
+        <p class="aturan">Untuk hiburan. Jangan dipakai untuk menipu, menghina, atau melecehkan orang lain.</p>
+      </div>
+    </div>
+
+    <dialog id="dlg-hasil" class="dialog">
+      <div class="dialog-isi">
+        <div id="hasil-media" class="hasil-media"></div>
+        <div class="dialog-tombol">
+          <button id="hasil-simpan" class="tombol-utama" type="button">⬇️ Simpan</button>
+          <button id="hasil-bagikan" class="tombol-kedua" type="button" hidden>📤 Bagikan</button>
+          <button id="hasil-buang" class="tombol-teks" type="button">Buang</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="dlg-info" class="dialog">
+      <div class="dialog-isi teks">
+        <h2>Cara pakai</h2>
+        <ol>
+          <li><b>Ekspresi</b>: pilih Senyum, Marah, Nangis Kejer, dll. Geser <b>Kekuatan</b> untuk makin lebay.</li>
+          <li><b>Lebay Otomatis</b>: ekspresimu sendiri dilebih-lebihkan — coba senyum, cemberut, atau melotot.</li>
+          <li><b>Baju</b>: ganti warna, motif (loreng, batik, jersey…), atau pakai kostum. Tampakkan badan sampai dada.</li>
+          <li>Tekan <b>tombol merah</b> untuk merekam, <b>📸</b> untuk foto. Nyalakan <b>🎤</b> bila ingin ada suara.</li>
+          <li><b>🎞️</b> memakai video dari galeri: efek ditempel lalu bisa direkam ulang.</li>
+        </ol>
+        <h2>Tips hasil bagus</h2>
+        <ul>
+          <li>Cahaya terang dari depan, wajah menghadap kamera.</li>
+          <li>HP terasa berat? Ketuk tombol kualitas di atas → <b>Hemat</b>.</li>
+          <li>Mau dipakai di Zoom/Meet? Tangkap jendela ini dengan OBS → Virtual Camera.</li>
+        </ul>
+        <h2>Privasi</h2>
+        <p>Kamera, mikrofon, dan video hanya diproses di browser perangkatmu. Tidak ada yang diunggah. Hasil rekaman hanya tersimpan bila kamu menekan Simpan/Bagikan.</p>
+        <h2>Aturan main</h2>
+        <p>Kamera Lebay untuk hiburan. Jangan memakai hasilnya untuk menipu, menghina, mempermalukan, atau melecehkan orang lain. Setiap hasil diberi tanda “AI”.</p>
+        <p class="kecil">Teknologi: MediaPipe (Google, lisensi Apache 2.0). Efek, motif, dan kostum dibuat khusus untuk Kamera Lebay.</p>
+        <div class="dialog-tombol"><button class="tombol-utama" type="button" data-tutup>Siap, ayo!</button></div>
+      </div>
+    </dialog>
+
+    <input type="file" id="file-video" accept="video/*" hidden />
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
