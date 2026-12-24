@@ -292,6 +292,8 @@ let detikFps = 0;
 let detikLambat = 0;
 let sudahTurunOtomatis = false;
 let tanpaWajahSejak = 0;
+/** `?debug` di alamat: angka diagnosa untuk uji otomatis (window.__kameraLebay). */
+const modeDebug = new URLSearchParams(location.search).has('debug');
 
 function ukurKerja(v: HTMLVideoElement) {
   // Batasi sisi terpanjang supaya HP tidak kepanasan.
@@ -444,7 +446,17 @@ function langkah(sekarang: number) {
     detikFps = waktu;
     hitungDeteksi = 0;
     detikLambat = fps < 11 && S.sumber === 'kamera' ? detikLambat + 1 : 0;
-    if (detikLambat >= 4 && !sudahTurunOtomatis && S.kualitas !== 'hemat') {
+    if (modeDebug) {
+      (window as unknown as Record<string, unknown>).__kameraLebay = {
+        fps: Math.round(fps * 10) / 10,
+        wajah: wajahTerlihat.length,
+        badan: !!badan,
+        pemisah: !!pemisah,
+        rataLBaju: Math.round(rataLBaju * 100) / 100,
+        kanvas: `${W}x${H}`,
+      };
+    }
+    if (detikLambat >= 4 && !sudahTurunOtomatis && S.kualitas !== 'hemat' && !modeDebug) {
       sudahTurunOtomatis = true;
       aturKualitas(URUTAN_KUALITAS[URUTAN_KUALITAS.indexOf(S.kualitas) - 1]);
       toast('Perangkat agak berat — kualitas diturunkan supaya lancar.');
