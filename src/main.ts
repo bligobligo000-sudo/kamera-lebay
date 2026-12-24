@@ -294,6 +294,8 @@ let sudahTurunOtomatis = false;
 let tanpaWajahSejak = 0;
 /** `?debug` di alamat: angka diagnosa untuk uji otomatis (window.__kameraLebay). */
 const modeDebug = new URLSearchParams(location.search).has('debug');
+const dbg = { fps: 0, wajah: 0, badan: false, pemisah: false, rataLBaju: 0, kanvas: '', bingkai: 0, deteksi: 0 };
+if (modeDebug) (window as unknown as Record<string, unknown>).__kameraLebay = dbg;
 
 function ukurKerja(v: HTMLVideoElement) {
   // Batasi sisi terpanjang supaya HP tidak kepanasan.
@@ -415,6 +417,7 @@ function langkah(sekarang: number) {
       const r = wajah.detectForVideo(v, capWajah.berikut());
       wajahTerlihat = pelacak.perbarui(r.faceLandmarks, r.faceBlendshapes?.map((k) => k.categories), W, H, cermin, waktu);
       hitungDeteksi++;
+      dbg.deteksi++;
     } catch (e) {
       console.warn('Deteksi wajah gagal:', e);
     }
@@ -446,16 +449,7 @@ function langkah(sekarang: number) {
     detikFps = waktu;
     hitungDeteksi = 0;
     detikLambat = fps < 11 && S.sumber === 'kamera' ? detikLambat + 1 : 0;
-    if (modeDebug) {
-      (window as unknown as Record<string, unknown>).__kameraLebay = {
-        fps: Math.round(fps * 10) / 10,
-        wajah: wajahTerlihat.length,
-        badan: !!badan,
-        pemisah: !!pemisah,
-        rataLBaju: Math.round(rataLBaju * 100) / 100,
-        kanvas: `${W}x${H}`,
-      };
-    }
+    dbg.fps = Math.round(fps * 10) / 10;
     if (detikLambat >= 4 && !sudahTurunOtomatis && S.kualitas !== 'hemat' && !modeDebug) {
       sudahTurunOtomatis = true;
       aturKualitas(URUTAN_KUALITAS[URUTAN_KUALITAS.indexOf(S.kualitas) - 1]);
@@ -562,6 +556,16 @@ function langkah(sekarang: number) {
   gambarTandaAir(W, H);
   perbaruiPetunjuk(waktu);
   perbaruiLencanaRekam();
+  if (modeDebug) {
+    Object.assign(dbg, {
+      wajah: wajahTerlihat.length,
+      badan: !!badan,
+      pemisah: !!pemisah,
+      rataLBaju: Math.round(rataLBaju * 100) / 100,
+      kanvas: `${W}x${H}`,
+      bingkai: dbg.bingkai + 1,
+    });
+  }
 }
 
 function perbaruiPetunjuk(waktu: number) {
