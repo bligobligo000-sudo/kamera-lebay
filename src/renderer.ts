@@ -210,22 +210,25 @@ void main() {
 
   vec2 m = uAdaMasker ? texture(uMasker, uv).rg : vec2(0.0);
   float mBaju = smoothstep(0.35, 0.75, m.r);
-  float mRambut = smoothstep(0.35, 0.75, m.g);
+  float mRambut = smoothstep(0.5, 0.85, m.g);
 
   // 2) Rambut — kecerahan asli dipertahankan supaya helai rambut tetap terlihat.
   if (uModeRambut > 0 && uAdaMasker) {
-    float s = clamp(L / max(uRataLRambut, 0.04), 0.25, 2.2);
+    // Batas atas rendah: tepi masker yang mengenai latar terang tidak boleh jadi cahaya berpendar.
+    float s = clamp(L / max(uRataLRambut, 0.04), 0.25, 1.35);
     vec3 target = uModeRambut == 2 ? hsv(vec3(fract(vUv.y * 1.5 + vUv.x * 0.5 - uWaktu * 0.25), 0.8, 1.0)) : uWarnaRambut;
     c = mix(c, target * pow(s, 0.9) * 0.85, mRambut * 0.9);
   }
 
   // 3) Baju — warna/motif baru dikalikan bayangan lipatan kain asli.
   float bayang = clamp(L / max(uRataLBaju, 0.04), 0.3, 1.9);
+  // Bagian yang jauh lebih terang (kemeja putih di balik jas gelap) diredam supaya tidak silau.
+  float bayangLembut = bayang < 1.0 ? bayang : 1.0 + (bayang - 1.0) * 0.45;
   if (uModeBaju > 0 && uAdaMasker) {
     vec3 baru;
-    if (uModeBaju == 1) baru = uWarnaBaju * pow(bayang, 0.85);
-    else if (uMotif == 11) baru = emas(koordMotif(p), bayang);
-    else baru = motif(uMotif, koordMotif(p)) * pow(bayang, 0.85);
+    if (uModeBaju == 1) baru = uWarnaBaju * pow(bayangLembut, 0.85);
+    else if (uMotif == 11) baru = emas(koordMotif(p), bayangLembut);
+    else baru = motif(uMotif, koordMotif(p)) * pow(bayangLembut, 0.85);
     c = mix(c, clamp(baru, 0.0, 1.0), mBaju);
   }
 
@@ -233,7 +236,7 @@ void main() {
   if (uAdaKostum) {
     vec4 k = texture(uKostum, vUv);
     float klip = uAdaMasker ? mix(1.0, mBaju, uKlipKostum) : 1.0;
-    vec3 kw = k.rgb * mix(1.0, clamp(bayang, 0.5, 1.4), 0.55);
+    vec3 kw = k.rgb * mix(1.0, clamp(bayangLembut, 0.5, 1.3), 0.55);
     c = mix(c, kw, k.a * klip);
   }
 
@@ -246,10 +249,10 @@ void main() {
     float cs = cos(sd.x), sn = sin(sd.x);
     vec2 l = vec2(dp.x * cs + dp.y * sn, -dp.x * sn + dp.y * cs);
     float e = length(l / g.zw);
-    float kuat = 1.0 - smoothstep(0.55, 1.0, e);
+    float kuat = 1.0 - smoothstep(0.35, 1.0, e);
     if (sd.y > 0.5) kuat *= 1.0 - smoothstep(-0.35, 0.15, l.y / g.w);
     vec4 w = uRonaWarna[i];
-    vec3 diwarnai = c * mix(vec3(1.0), w.rgb, 0.85) + w.rgb * 0.06;
+    vec3 diwarnai = c * mix(vec3(1.0), w.rgb, 0.7) + w.rgb * 0.05;
     c = mix(c, diwarnai, kuat * w.a);
   }
 

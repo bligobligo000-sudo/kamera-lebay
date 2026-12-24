@@ -621,6 +621,8 @@ button {
 }
 
 .toast {
+  opacity: 0;
+  visibility: hidden;
   position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom));
@@ -634,11 +636,13 @@ button {
   font-weight: 700;
   font-size: 15px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  transition: transform 0.25s;
+  transition: transform 0.25s, opacity 0.25s, visibility 0.25s;
   pointer-events: none;
 }
 
 .toast.tampil {
+  opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0);
 }
 

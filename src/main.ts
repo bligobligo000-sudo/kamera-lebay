@@ -77,6 +77,11 @@ let videoAktif: HTMLVideoElement | null = null;
 
 const kanvasKecil = document.createElement('canvas');
 const ctxKecil = kanvasKecil.getContext('2d', { willReadFrequently: true })!;
+// Frame video "dibekukan" di sini: frame yang sama dipakai untuk deteksi DAN untuk digambar,
+// supaya tarik-dorong wajah tidak meleset saat perangkat lambat (video sudah maju beberapa frame).
+const kanvasBingkai = document.createElement('canvas');
+const ctxBingkai = kanvasBingkai.getContext('2d', { alpha: false })!;
+let bingkaiSiap = false;
 const kanvasKostum = document.createElement('canvas');
 const ctxKostum = kanvasKostum.getContext('2d')!;
 
@@ -391,6 +396,7 @@ function langkah(sekarang: number) {
   if (!v || !pengolah || v.readyState < 2 || !v.videoWidth) return;
   if (v !== videoLalu) {
     videoLalu = v;
+    bingkaiSiap = false;
     frameBaru = true;
     pasangPenandaFrame();
   }
@@ -405,16 +411,25 @@ function langkah(sekarang: number) {
     layar.height = H;
   }
   pengolah.aturUkuran(W, H);
+  if (kanvasBingkai.width !== W || kanvasBingkai.height !== H) {
+    kanvasBingkai.width = W;
+    kanvasBingkai.height = H;
+    bingkaiSiap = false;
+  }
   const cermin = S.sumber === 'kamera' && S.hadap === 'user';
   const adaRVFC = 'requestVideoFrameCallback' in v;
-  const baru = adaRVFC ? frameBaru : true;
+  const baru = (adaRVFC ? frameBaru : true) || !bingkaiSiap;
   frameBaru = false;
+  if (baru) {
+    ctxBingkai.drawImage(v, 0, 0, W, H);
+    bingkaiSiap = true;
+  }
 
   // 1) Deteksi wajah (hanya saat ada frame video baru).
   if (baru && wajah) {
     nomorFrame++;
     try {
-      const r = wajah.detectForVideo(v, capWajah.berikut());
+      const r = wajah.detectForVideo(kanvasBingkai, capWajah.berikut());
       wajahTerlihat = pelacak.perbarui(r.faceLandmarks, r.faceBlendshapes?.map((k) => k.categories), W, H, cermin, waktu);
       hitungDeteksi++;
       dbg.deteksi++;
@@ -433,7 +448,7 @@ function langkah(sekarang: number) {
         kanvasKecil.width = lk;
         kanvasKecil.height = tk;
       }
-      ctxKecil.drawImage(v, 0, 0, lk, tk);
+      ctxKecil.drawImage(kanvasBingkai, 0, 0, lk, tk);
       try {
         if (perluPemisah && nomorFrame % KUALITAS[S.kualitas].segTiap === 0) jalankanPemisah();
         if (perluPose && nomorFrame % 2 === 1) jalankanPose(W, H, cermin, waktu);
@@ -517,7 +532,7 @@ function langkah(sekarang: number) {
   }
 
   const mau = S.baju.jenis;
-  pengolah.gambar(v, {
+  pengolah.gambar(kanvasBingkai, {
     cermin,
     waktu,
     dorongan,

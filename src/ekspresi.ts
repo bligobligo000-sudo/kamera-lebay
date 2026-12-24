@@ -48,13 +48,14 @@ const kalikan = (daftar: TitikKendali[], k: number): TitikKendali[] =>
     skala: t.skala && t.skala * k,
   }));
 
+const GARIS_TENGAH = [168, T.ujungHidung, T.bibirAtasDalam] as const;
 const MATA_KA = [T.kelopakAtasKa, T.kelopakBawahKa] as const;
 const MATA_KI = [T.kelopakAtasKi, T.kelopakBawahKi] as const;
 
 const senyum: TitikKendali[] = [
-  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.045, naik: 0.07, rad: 0.17 }),
-  ...pasangan([T.tulangPipiKa], [T.tulangPipiKi], { naik: 0.028, rad: 0.15 }),
-  ...pasangan([T.kelopakBawahKa], [T.kelopakBawahKi], { naik: 0.016, rad: 0.07 }),
+  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.04, naik: 0.072, rad: 0.2 }),
+  ...pasangan([T.tulangPipiKa], [T.tulangPipiKi], { naik: 0.03, rad: 0.17 }),
+  ...pasangan([T.kelopakBawahKa], [T.kelopakBawahKi], { naik: 0.018, rad: 0.07 }),
 ];
 
 const ngakak: TitikKendali[] = [
@@ -67,17 +68,17 @@ const ngakak: TitikKendali[] = [
 ];
 
 const marah: TitikKendali[] = [
-  ...pasangan([T.alisDalamKa], [T.alisDalamKi], { luar: -0.028, naik: -0.05, rad: 0.12 }),
-  ...pasangan([T.alisLuarKa], [T.alisLuarKi], { naik: 0.022, rad: 0.1 }),
-  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: -0.012, naik: -0.042, rad: 0.14 }),
-  ...pasangan([T.cupingKa], [T.cupingKi], { luar: 0.016, rad: 0.07 }),
-  ...pasangan([T.kelopakAtasKa], [T.kelopakAtasKi], { naik: -0.014, rad: 0.065 }),
+  ...pasangan([T.alisDalamKa], [T.alisDalamKi], { luar: -0.034, naik: -0.064, rad: 0.135 }),
+  ...pasangan([T.alisLuarKa], [T.alisLuarKi], { naik: 0.028, rad: 0.11 }),
+  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: -0.012, naik: -0.046, rad: 0.15 }),
+  ...pasangan([T.cupingKa], [T.cupingKi], { luar: 0.018, rad: 0.07 }),
+  ...pasangan([T.kelopakAtasKa], [T.kelopakAtasKi], { naik: -0.016, rad: 0.065 }),
 ];
 
 const sedih: TitikKendali[] = [
-  ...pasangan([T.alisDalamKa], [T.alisDalamKi], { luar: -0.012, naik: 0.042, rad: 0.11 }),
-  ...pasangan([T.alisLuarKa], [T.alisLuarKi], { naik: -0.032, rad: 0.1 }),
-  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: -0.01, naik: -0.062, rad: 0.15 }),
+  ...pasangan([T.alisDalamKa], [T.alisDalamKi], { luar: -0.015, naik: 0.056, rad: 0.12 }),
+  ...pasangan([T.alisLuarKa], [T.alisLuarKi], { naik: -0.036, rad: 0.11 }),
+  ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: -0.01, naik: -0.066, rad: 0.16 }),
   { idx: [T.bibirBawahLuar], naik: 0.022, rad: 0.09 },
   ...pasangan([T.kelopakAtasKa], [T.kelopakAtasKi], { naik: -0.01, rad: 0.065 }),
 ];
@@ -92,10 +93,10 @@ const menangis: TitikKendali[] = [
 ];
 
 const kaget: TitikKendali[] = [
-  ...pasangan([T.alisTengahKa], [T.alisTengahKi], { naik: 0.06, rad: 0.16 }),
-  ...pasangan(MATA_KA, MATA_KI, { skala: 0.38, rad: 0.095 }),
-  { idx: [T.dagu], naik: -0.075, rad: 0.33 },
-  { idx: [T.bibirBawahDalam], naik: -0.04, rad: 0.12 },
+  ...pasangan([T.alisTengahKa], [T.alisTengahKi], { naik: 0.075, rad: 0.17 }),
+  ...pasangan(MATA_KA, MATA_KI, { skala: 0.55, rad: 0.1 }),
+  { idx: [T.dagu], naik: -0.08, rad: 0.33 },
+  { idx: [T.bibirBawahDalam], naik: -0.045, rad: 0.12 },
   ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: -0.018, rad: 0.1 }),
 ];
 
@@ -107,7 +108,7 @@ const malu: TitikKendali[] = [
 
 const cinta: TitikKendali[] = [
   ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.03, naik: 0.05, rad: 0.16 }),
-  ...pasangan(MATA_KA, MATA_KI, { skala: 0.18, rad: 0.09 }),
+  ...pasangan(MATA_KA, MATA_KI, { skala: 0.26, rad: 0.095 }),
   ...pasangan([T.alisDalamKa], [T.alisDalamKi], { naik: 0.02, rad: 0.1 }),
 ];
 
@@ -119,7 +120,7 @@ const bingung: TitikKendali[] = [
 ];
 
 const berbinar: TitikKendali[] = [
-  ...pasangan(MATA_KA, MATA_KI, { skala: 0.45, rad: 0.1 }),
+  ...pasangan(MATA_KA, MATA_KI, { skala: 0.62, rad: 0.105 }),
   ...pasangan([T.sudutMulutKa], [T.sudutMulutKi], { luar: 0.025, naik: 0.04, rad: 0.15 }),
 ];
 
@@ -128,14 +129,14 @@ export const PRESET: Preset[] = [
   { id: 'otomatis', nama: 'Lebay Otomatis', emoji: '🤪', titik: [], efek: [], otomatis: true },
   { id: 'senyum', nama: 'Senyum', emoji: '😄', titik: senyum, efek: [] },
   { id: 'ngakak', nama: 'Ngakak', emoji: '🤣', titik: ngakak, efek: ['wkwk', 'tawaair'], getar: 0.5 },
-  { id: 'marah', nama: 'Marah', emoji: '😠', titik: marah, efek: ['marah'], rona: { warna: [1, 0.35, 0.3], kuat: 0.35 } },
+  { id: 'marah', nama: 'Marah', emoji: '😠', titik: marah, efek: ['marah'], rona: { warna: [1, 0.35, 0.3], kuat: 0.3 } },
   {
     id: 'membara',
     nama: 'Marah Membara',
     emoji: '🤬',
     titik: kalikan(marah, 1.35),
     efek: ['marah', 'uap'],
-    rona: { warna: [1, 0.25, 0.2], kuat: 0.55 },
+    rona: { warna: [1, 0.28, 0.22], kuat: 0.42 },
     getar: 0.7,
   },
   {
@@ -191,7 +192,9 @@ export interface Dorongan {
 /** Ubah satu titik kendali menjadi dorongan piksel (dengan batas aman supaya gambar tidak terlipat). */
 function keDorongan(tk: TitikKendali, f: BingkaiWajah, p: JejakWajah['titik'], kuat: number, waktu: number): Dorongan {
   const jangkar = rataTitik(p, tk.idx);
-  const tanda = keLokal(f, jangkar).a >= 0 ? 1 : -1;
+  // Sisi kiri/kanan dibandingkan dengan garis tengah hidung (bukan pusat siluet) supaya tidak tertukar saat menoleh.
+  const tengah = keLokal(f, rataTitik(p, GARIS_TENGAH)).a;
+  const tanda = keLokal(f, jangkar).a >= tengah ? 1 : -1;
   let naik = (tk.naik ?? 0) * kuat;
   if (tk.goyang) naik += tk.goyang[0] * Math.sin(waktu * tk.goyang[1] * Math.PI * 2);
   const luar = (tk.luar ?? 0) * kuat * tanda;

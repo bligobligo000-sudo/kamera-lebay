@@ -157,13 +157,15 @@ export const KOSTUM: Kostum[] = [
       // Lambang dada: perisai kuning dengan petir merah (desain sendiri).
       const kilau = 0.85 + 0.15 * Math.sin(waktu * 3);
       ctx.save();
-      ctx.translate(0, 0.3);
+      ctx.translate(0, 0.21);
+      ctx.scale(0.85, 0.85);
       ctx.shadowColor = `rgba(255,230,90,${0.7 * kilau})`;
       ctx.shadowBlur = 25;
       poligon(ctx, [0, -0.17, 0.2, -0.1, 0.17, 0.08, 0, 0.2, -0.17, 0.08, -0.2, -0.1], '#ffd21f');
       ctx.restore();
       ctx.save();
-      ctx.translate(0, 0.3);
+      ctx.translate(0, 0.21);
+      ctx.scale(0.85, 0.85);
       ctx.lineWidth = 0.02;
       ctx.strokeStyle = '#b8121f';
       ctx.beginPath();
@@ -185,9 +187,9 @@ export const KOSTUM: Kostum[] = [
       poligon(ctx, [-0.16, -0.4, 0.16, -0.4, 0.17, -0.02, 0, 0.12, -0.17, -0.02], '#ffffff');
       poligon(ctx, [-0.12, -0.4, 0.12, -0.4, 0.12, -0.03, 0, 0.07, -0.12, -0.03], '#d7263d');
       ctx.save();
-      ctx.translate(0, 0.48);
+      ctx.translate(0, 0.3);
       ctx.scale(1, 1.15);
-      ctx.font = `800 0.36px ${FONT_JUDUL}`;
+      ctx.font = `800 0.3px ${FONT_JUDUL}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
@@ -202,7 +204,7 @@ export const KOSTUM: Kostum[] = [
       for (let i = 0; i < 10; i++) {
         const a = -Math.PI / 2 + (i * Math.PI) / 5;
         const r = i % 2 ? 0.018 : 0.042;
-        ctx.lineTo(-0.27 + Math.cos(a) * r, 0.2 + Math.sin(a) * r);
+        ctx.lineTo(-0.27 + Math.cos(a) * r, 0.1 + Math.sin(a) * r);
       }
       ctx.fill();
     },
@@ -219,15 +221,15 @@ export const KOSTUM: Kostum[] = [
       poligon(ctx, [-1.2, -0.4, 1.2, -0.4, 1.2, 1.5, -1.2, 1.5], g);
       ctx.strokeStyle = 'rgba(30,35,40,0.7)';
       ctx.lineWidth = 0.012;
-      ctx.strokeRect(-0.24, 0.12, 0.48, 0.36);
-      ctx.strokeRect(-0.36, 0.56, 0.72, 0.3);
+      ctx.strokeRect(-0.24, 0.05, 0.48, 0.32);
+      ctx.strokeRect(-0.36, 0.45, 0.72, 0.3);
       ctx.fillStyle = '#2c3238';
-      ctx.fillRect(-0.21, 0.15, 0.42, 0.3);
+      ctx.fillRect(-0.21, 0.08, 0.42, 0.26);
       const lampu = ['#ff3b3b', '#ffd21f', '#39ff7a', '#2e9bff'];
       lampu.forEach((w, i) => {
         const nyala = Math.sin(waktu * 5 + i * 1.6) > -0.2;
         ctx.beginPath();
-        ctx.arc(-0.135 + i * 0.09, 0.22, 0.028, 0, Math.PI * 2);
+        ctx.arc(-0.135 + i * 0.09, 0.14, 0.028, 0, Math.PI * 2);
         ctx.fillStyle = nyala ? w : '#3a3f45';
         ctx.fill();
       });
@@ -235,7 +237,7 @@ export const KOSTUM: Kostum[] = [
       const tinggi = [0.6, 0.3, 0.8, 0.45, 0.7, 0.35];
       tinggi.forEach((t, i) => {
         const h = 0.13 * (0.3 + 0.7 * Math.abs(Math.sin(waktu * 4 + i + t * 5)));
-        ctx.fillRect(-0.17 + i * 0.06, 0.42 - h, 0.04, h);
+        ctx.fillRect(-0.17 + i * 0.06, 0.32 - h, 0.04, h);
       });
       ctx.fillStyle = '#7d868f';
       for (const [x, y] of [[-0.4, 0.05], [0.4, 0.05], [-0.4, 0.95], [0.4, 0.95], [-0.3, 0.6], [0.3, 0.6]]) {
@@ -273,15 +275,15 @@ export const KOSTUM: Kostum[] = [
     emoji: '🥇',
     luar(ctx, waktu) {
       for (const s of [-1, 1]) {
-        poligon(ctx, [s * 0.2, -0.04, s * 0.12, -0.04, s * -0.02, 0.44, s * 0.06, 0.44], '#1f5fe0');
-        poligon(ctx, [s * 0.175, -0.04, s * 0.145, -0.04, s * 0.005, 0.44, s * 0.035, 0.44], '#ffffff');
+        poligon(ctx, [s * 0.2, -0.04, s * 0.12, -0.04, s * -0.02, 0.27, s * 0.06, 0.27], '#1f5fe0');
+        poligon(ctx, [s * 0.175, -0.04, s * 0.145, -0.04, s * 0.005, 0.27, s * 0.035, 0.27], '#ffffff');
       }
-      const g = ctx.createRadialGradient(-0.03, 0.47, 0.01, 0, 0.52, 0.11);
+      const g = ctx.createRadialGradient(-0.03, 0.3, 0.01, 0, 0.35, 0.11);
       g.addColorStop(0, '#fff3b0');
       g.addColorStop(0.5, '#f5c542');
       g.addColorStop(1, '#a8740c');
       ctx.beginPath();
-      ctx.arc(0, 0.52, 0.1, 0, Math.PI * 2);
+      ctx.arc(0, 0.35, 0.1, 0, Math.PI * 2);
       ctx.fillStyle = g;
       ctx.fill();
       ctx.lineWidth = 0.014;
@@ -291,14 +293,14 @@ export const KOSTUM: Kostum[] = [
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#8a5d06';
-      ctx.fillText('1', 0, 0.53);
+      ctx.fillText('1', 0, 0.36);
       const kilau = (waktu * 0.6) % 1;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(0, 0.52, 0.1, 0, Math.PI * 2);
+      ctx.arc(0, 0.35, 0.1, 0, Math.PI * 2);
       ctx.clip();
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.translate(-0.2 + kilau * 0.4, 0.52);
+      ctx.translate(-0.2 + kilau * 0.4, 0.35);
       ctx.rotate(0.5);
       ctx.fillRect(-0.015, -0.2, 0.03, 0.4);
       ctx.restore();

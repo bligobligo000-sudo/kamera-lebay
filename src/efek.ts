@@ -508,10 +508,11 @@ function keringat(ctx: Ctx, f: BingkaiWajah, k: number, waktu: number) {
 }
 
 function tandaTanya(ctx: Ctx, f: BingkaiWajah, k: number, waktu: number) {
+  // Satu di atas kepala, dua di samping (supaya tetap terlihat walau kepala dekat tepi atas layar).
   const posisi: [number, number, number][] = [
-    [-0.34, 0.8, 0.85],
-    [0.03, 0.97, 1.15],
-    [0.38, 0.82, 0.9],
+    [-0.62, 0.5, 0.9],
+    [0.05, 0.92, 1.15],
+    [0.64, 0.58, 1.0],
   ];
   posisi.forEach(([a, b, ukuran], i) => {
     const c = keDunia(f, a, b + Math.sin(waktu * 3 + i * 1.7) * 0.03);
