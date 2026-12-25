@@ -247,6 +247,41 @@ button {
   padding: 7px 4px;
 }
 
+.tab-studio {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  padding: 7px 4px;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--kuning);
+  text-decoration: none;
+  background: rgba(255, 210, 63, 0.1);
+  white-space: nowrap;
+}
+
+.tautan-studio {
+  display: block;
+  width: min(320px, 100%);
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 210, 63, 0.35);
+  background: rgba(255, 210, 63, 0.08);
+  color: var(--teks);
+  text-decoration: none;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+
+.tautan-studio b {
+  color: var(--kuning);
+}
+
+.dialog-isi a {
+  color: var(--kuning);
+}
+
 .tab button[aria-selected='true'] {
   background: var(--panel-2);
   color: var(--teks);

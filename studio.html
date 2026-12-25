@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Studio AI — Kamera Lebay</title>
+    <meta name="description" content="Ubah ekspresi wajah dan baju di foto atau video jadi terlihat nyata dengan AI: senyum, ngakak, marah, nangis kejer, kaget, batik, jas, superhero, dan lainnya. Gratis." />
+    <meta name="theme-color" content="#120d1d" />
+    <meta property="og:title" content="Studio AI — Kamera Lebay" />
+    <meta property="og:description" content="Foto atau video biasa jadi senyum, nangis kejer, marah, kaget — atau ganti baju jadi batik, jas, superhero. Hasilnya terlihat nyata." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://bligobligo000-sudo.github.io/kamera-lebay/studio.html" />
+    <meta property="og:image" content="https://bligobligo000-sudo.github.io/kamera-lebay/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="ikon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="ikon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="studio">
+    <header class="studio-atas">
+      <a class="kembali" href="./">← Kamera</a>
+      <div class="logo"><span class="logo-ikon">✨</span>Studio<b>AI</b></div>
+      <button id="btn-info" class="ikon-btn" type="button" title="Cara kerja & privasi" aria-label="Info">❔</button>
+    </header>
+
+    <main class="studio-isi">
+      <section class="pembuka">
+        <h1>Ekspresi & baju jadi <em>nyata</em></h1>
+        <p>Pilih foto atau video, pilih ekspresi atau baju, lalu AI mengubahnya seolah-olah asli.</p>
+        <p id="jatah" class="jatah" hidden></p>
+      </section>
+
+      <p id="belum-siap" class="kotak-pesan" hidden>
+        🛠️ Studio AI sedang disiapkan dan belum bisa dipakai. Sambil menunggu, coba dulu <a href="./">Kamera Lebay</a> yang langsung jalan di HP-mu.
+      </p>
+
+      <section class="kartu" id="langkah-1">
+        <h2><span class="nomor">1</span> Pilih foto atau video</h2>
+        <div class="segmen" role="tablist">
+          <button type="button" role="tab" data-jenis="foto" aria-selected="true">📷 Foto</button>
+          <button type="button" role="tab" data-jenis="video" aria-selected="false">🎬 Video</button>
+        </div>
+        <div id="pemilih" class="pemilih">
+          <button id="btn-pilih" class="tombol-utama" type="button">🖼️ Pilih dari galeri</button>
+          <button id="btn-kamera" class="tombol-kedua" type="button">📸 Ambil foto</button>
+          <p id="catatan-jenis" class="catatan">Foto wajah yang jelas, menghadap kamera. Hasil foto ±20 detik.</p>
+        </div>
+        <div id="pratinjau" class="pratinjau" hidden>
+          <div id="pratinjau-media" class="pratinjau-media"></div>
+          <div id="potong" class="potong" hidden>
+            <label class="penggeser">
+              <span>Mulai</span>
+              <input type="range" id="potong-mulai" min="0" max="0" step="0.1" value="0" />
+              <output id="potong-nilai">0,0 dtk</output>
+            </label>
+            <p id="potong-catatan" class="catatan"></p>
+          </div>
+          <button id="btn-ganti" class="tombol-teks" type="button">Ganti foto/video</button>
+        </div>
+      </section>
+
+      <section class="kartu" id="langkah-2">
+        <h2><span class="nomor">2</span> Pilih perubahan</h2>
+        <div class="segmen kecil" role="tablist">
+          <button type="button" role="tab" data-kelompok="ekspresi" aria-selected="true">😄 Ekspresi</button>
+          <button type="button" role="tab" data-kelompok="baju" aria-selected="false">👕 Baju</button>
+        </div>
+        <div id="daftar-pilihan" class="kisi-pilihan"></div>
+        <p id="ringkasan-pilihan" class="catatan"></p>
+      </section>
+
+      <section class="kartu" id="langkah-3">
+        <h2><span class="nomor">3</span> Buat!</h2>
+        <label class="setuju">
+          <input type="checkbox" id="setuju" />
+          <span>Ini foto/video saya sendiri atau saya sudah mendapat izin dari orang di dalamnya. Hasilnya tidak akan saya pakai untuk menipu, memfitnah, atau menyebar hoaks.</span>
+        </label>
+        <button id="btn-buat" class="tombol-utama besar" type="button" disabled>✨ Buat Sekarang</button>
+        <p class="catatan kecil">Foto/video dikirim ke server AI untuk diproses, lalu dihapus otomatis dalam 1 hari. Hasil diberi tanda “AI”.</p>
+      </section>
+
+      <section class="kartu" id="proses" hidden>
+        <h2 id="proses-judul">Menyiapkan…</h2>
+        <div class="bilah"><i id="proses-bilah"></i></div>
+        <p id="proses-teks" class="catatan"></p>
+        <p class="catatan kecil">Halaman ini boleh ditinggal sebentar — hasilnya tetap bisa dilihat di <b>Hasilku</b> di bawah.</p>
+      </section>
+
+      <section class="kartu" id="hasil" hidden>
+        <h2>🎉 Jadi!</h2>
+        <div id="hasil-media" class="hasil-studio"></div>
+        <div class="baris-tombol">
+          <button id="btn-unduh" class="tombol-utama" type="button">⬇️ Simpan</button>
+          <button id="btn-bagikan" class="tombol-kedua" type="button" hidden>📤 Bagikan</button>
+        </div>
+        <button id="btn-lagi" class="tombol-teks" type="button">🔁 Coba pilihan lain dengan foto/video yang sama</button>
+      </section>
+
+      <section class="kartu" id="riwayat" hidden>
+        <h2>🗂️ Hasilku</h2>
+        <div id="daftar-riwayat" class="kisi-riwayat"></div>
+        <p class="catatan kecil">Hanya tersimpan di perangkat ini, tersedia 7 hari.</p>
+      </section>
+    </main>
+
+    <dialog id="dlg-info" class="dialog">
+      <div class="dialog-isi teks">
+        <h2>Beda Studio AI dengan Kamera Lebay</h2>
+        <p><b>Kamera Lebay</b> berjalan langsung di HP-mu (cepat, efek kartun). <b>Studio AI</b> mengirim foto/video ke server AI sehingga hasilnya terlihat seperti asli, tetapi perlu menunggu ±20 detik untuk foto dan ±2–3 menit untuk video.</p>
+        <h2>Tips hasil bagus</h2>
+        <ul>
+          <li>Wajah jelas, terang, dan menghadap kamera.</li>
+          <li>Untuk baju, tampakkan badan sampai pinggang.</li>
+          <li>Video paling bagus kalau kamera diam dan orangnya tidak bergerak terlalu cepat.</li>
+        </ul>
+        <h2>Privasi</h2>
+        <p>Foto/video yang kamu pilih dikirim ke layanan AI fal.ai hanya untuk diproses, lalu dihapus otomatis dalam 1 hari. Hasilnya disimpan 7 hari agar bisa diunduh. Daftar “Hasilku” hanya ada di perangkatmu.</p>
+        <h2>Aturan main</h2>
+        <p>Hanya untuk hiburan. Pakai foto/video sendiri atau dengan izin orangnya. Dilarang dipakai untuk menipu, memfitnah, menyebar hoaks, atau melecehkan. Setiap hasil diberi tanda “AI”.</p>
+        <div class="dialog-tombol"><button class="tombol-utama" type="button" data-tutup>Mengerti</button></div>
+      </div>
+    </dialog>
+
+    <input type="file" id="file-foto" accept="image/*" hidden />
+    <input type="file" id="file-foto-kamera" accept="image/*" capture="user" hidden />
+    <input type="file" id="file-video" accept="video/*" hidden />
+    <input type="file" id="file-video-kamera" accept="video/*" capture="user" hidden />
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/studio/main.ts"></script>
+  </body>
+</html>

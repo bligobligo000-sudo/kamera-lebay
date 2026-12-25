@@ -1,0 +1,494 @@
+/* Studio AI — memakai token warna & tombol dari gaya.css */
+
+body.studio {
+  height: auto;
+  min-height: 100%;
+  background:
+    radial-gradient(circle at 15% -10%, rgba(255, 79, 154, 0.22), transparent 45%),
+    radial-gradient(circle at 100% 10%, rgba(255, 210, 63, 0.14), transparent 40%),
+    var(--latar);
+}
+
+.studio-atas {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  background: rgba(18, 13, 29, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--garis);
+}
+
+.kembali {
+  color: var(--abu);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 15px;
+  min-width: 84px;
+}
+
+.studio-isi {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: 8px 16px calc(40px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pembuka h1 {
+  margin: 10px 0 4px;
+  font-size: clamp(26px, 7vw, 36px);
+  line-height: 1.1;
+}
+
+.pembuka h1 em {
+  font-style: normal;
+  color: var(--kuning);
+}
+
+.pembuka p {
+  margin: 0;
+  color: var(--abu);
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+
+.pembuka .jatah {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 210, 63, 0.12);
+  border: 1px solid rgba(255, 210, 63, 0.35);
+  color: var(--kuning);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.kotak-pesan {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 59, 92, 0.12);
+  border: 1px solid rgba(255, 59, 92, 0.35);
+  line-height: 1.4;
+}
+
+.kotak-pesan a {
+  color: var(--kuning);
+}
+
+.kartu {
+  background: var(--panel);
+  border: 1px solid var(--garis);
+  border-radius: 22px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kartu h2 {
+  margin: 0;
+  font-size: 19px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kartu .nomor {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--kuning);
+  color: #2a1a00;
+  font-size: 15px;
+  font-weight: 800;
+  flex: none;
+}
+
+.kartu .catatan {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.kartu .catatan.kecil {
+  font-size: 12px;
+}
+
+.kartu .penggeser {
+  padding: 0;
+}
+
+.kartu .penggeser output {
+  width: auto;
+  min-width: 56px;
+}
+
+.kartu .bilah {
+  width: 100%;
+  height: 10px;
+}
+
+.bilah i.mengalir {
+  width: 40% !important;
+  animation: mengalir 1.2s ease-in-out infinite;
+}
+
+@keyframes mengalir {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.segmen {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.segmen button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 9px 10px;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--abu);
+  position: relative;
+}
+
+.segmen.kecil button {
+  font-size: 15px;
+  padding: 7px 10px;
+}
+
+.segmen button[aria-selected='true'] {
+  background: var(--panel-2);
+  color: var(--teks);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.segmen button.ada-pilihan::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pink);
+}
+
+.pemilih {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 12px;
+  border: 2px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  text-align: center;
+}
+
+.pemilih .tombol-utama,
+.pemilih .tombol-kedua {
+  width: 100%;
+}
+
+.pratinjau {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pratinjau-media {
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0c0814;
+}
+
+.pratinjau-media img {
+  display: block;
+  max-width: 100%;
+  max-height: 52vh;
+  object-fit: contain;
+}
+
+.bingkai-potong {
+  position: relative;
+  max-width: 100%;
+  max-height: 52vh;
+  width: 100%;
+  overflow: hidden;
+}
+
+.bingkai-potong video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.potong {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kisi-pilihan {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.chip-pilihan {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px 8px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  background: var(--panel-2);
+  transition: transform 0.12s, border-color 0.15s;
+}
+
+.chip-pilihan:active {
+  transform: scale(0.95);
+}
+
+.chip-pilihan .ikon {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.chip-pilihan .nama {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--abu);
+  text-align: center;
+  line-height: 1.15;
+}
+
+.chip-pilihan[aria-pressed='true'] {
+  border-color: var(--kuning);
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.chip-pilihan[aria-pressed='true'] .nama {
+  color: var(--teks);
+}
+
+.setuju {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--abu);
+  cursor: pointer;
+}
+
+.setuju input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--kuning);
+}
+
+.tombol-utama.besar {
+  width: 100%;
+  font-size: 20px;
+  padding: 14px 20px;
+}
+
+.hasil-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hasil-studio video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  border-radius: 16px;
+  background: #0c0814;
+}
+
+.label-hasil {
+  margin: 0;
+  font-weight: 700;
+  color: var(--abu);
+  text-align: center;
+}
+
+.sebelum summary {
+  cursor: pointer;
+  color: var(--abu);
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.baris-tombol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+/* Penggeser sebelum/sesudah */
+.banding {
+  --posisi: 50%;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+  background: #0c0814;
+}
+
+.banding > img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.banding-sebelum {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--posisi)) 0 0);
+}
+
+.banding-sebelum img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.banding-garis {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--posisi);
+  width: 3px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.banding-garis span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff;
+  color: #1b1429;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+}
+
+.tag-banding {
+  position: absolute;
+  top: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(18, 13, 29, 0.7);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.tag-banding.kiri {
+  left: 10px;
+}
+
+.tag-banding.kanan {
+  right: 10px;
+}
+
+/* Riwayat */
+.kisi-riwayat {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.item-riwayat {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border: 0;
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--panel-2);
+}
+
+.item-riwayat img,
+.item-riwayat video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.riwayat-tunggu {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 30px;
+}
+
+.riwayat-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 6px 5px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: left;
+  line-height: 1.2;
+}
+
+@media (min-width: 700px) {
+  .pemilih {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .pemilih .tombol-utama,
+  .pemilih .tombol-kedua {
+    width: auto;
+  }
+
+  .pemilih .catatan {
+    flex-basis: 100%;
+  }
+}

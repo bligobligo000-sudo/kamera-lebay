@@ -9,6 +9,10 @@ export default defineConfig({
   // Relatif supaya jalan di GitHub Pages (/kamera-lebay/) maupun domain sendiri.
   base: './',
   define: { __VERSI_MEDIAPIPE__: JSON.stringify(versiMediapipe) },
-  build: { target: 'es2020', chunkSizeWarningLimit: 1500 },
+  build: {
+    target: 'es2020',
+    chunkSizeWarningLimit: 1500,
+    rolldownOptions: { input: { utama: 'index.html', studio: 'studio.html' } },
+  },
   server: { host: true },
 });

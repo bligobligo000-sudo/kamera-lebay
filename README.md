@@ -4,8 +4,11 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 
 **Coba:** https://bligobligo000-sudo.github.io/kamera-lebay/
 
+**Studio AI (hasil terlihat nyata):** https://bligobligo000-sudo.github.io/kamera-lebay/studio.html
+
 ## Prinsip
-- **Semua diproses di perangkat pengguna.** Video, wajah, dan suara tidak pernah dikirim ke server.
+- **Kamera Lebay diproses di perangkat pengguna.** Video, wajah, dan suara tidak pernah dikirim ke server.
+- **Studio AI** mengirim foto/video yang dipilih pengguna ke fal.ai untuk diproses; berkas asli dihapus otomatis setelah 1 hari, hasil setelah 7 hari.
 - **Wajah tetap wajah asli** — hanya ekspresinya yang dilebih-lebihkan. Tidak ada fitur mengganti wajah menjadi orang lain.
 - Setiap hasil foto/video diberi tanda **“Kamera Lebay · AI”**.
 
@@ -26,6 +29,29 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 4. **Pose Landmarker** melacak bahu & pinggul untuk menempelkan kostum; kostum dipotong sesuai bentuk baju sehingga tangan di depan badan tetap terlihat.
 5. Efek digambar dengan Canvas 2D dalam koordinat wajah sehingga ikut bergerak.
 
+## Studio AI
+Halaman `studio.html`: pengguna memilih foto atau video (dipotong 5 detik, 720p, di perangkat), memilih **ekspresi**
+(senyum, ngakak, marah, nangis kejer, kaget, dll.) dan/atau **baju** (batik, jas, superhero, baju adat, dll.), lalu AI
+mengubahnya secara realistis.
+
+- Server: `api/studio.mjs` (Vercel Function, region Singapura). Menyimpan kunci fal.ai, membatasi jatah harian per
+  orang & total, memeriksa durasi MP4, dan **hanya menerima pilihan dari `api/_studio/preset.mjs`** — perintah ke AI
+  dibuat di server, pengguna tidak bisa mengetik perintah sendiri.
+- Model (bisa diganti lewat variabel lingkungan): foto `fal-ai/nano-banana/edit`, video `decart/lucy-edit/pro`.
+- Variabel lingkungan Vercel:
+
+| Nama | Isi |
+|---|---|
+| `FAL_KEY` | kunci API fal.ai (wajib) |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis untuk jatah harian (wajib) |
+| `STUDIO_FOTO_PER_ORANG` / `STUDIO_FOTO_PER_HARI` | bawaan 5 / 100 |
+| `STUDIO_VIDEO_PER_ORANG` / `STUDIO_VIDEO_PER_HARI` | bawaan 1 / 10 |
+| `STUDIO_VIDEO_MAKS_DETIK` | bawaan 5 |
+| `STUDIO_MODEL_FOTO`, `STUDIO_MODEL_VIDEO_EKSPRESI`, `STUDIO_MODEL_VIDEO_BAJU` | ganti model fal.ai |
+
+Pratinjau lokal tanpa biaya (AI tiruan): `npm run build && npm run studio-lokal` → http://localhost:4320/studio.html.
+Uji server: `npm run uji`.
+
 ## Menjalankan di komputer
 ```bash
 npm install
@@ -39,6 +65,8 @@ Chrome/Edge/Firefox/Safari terbaru dengan **WebGL2** dan **WebAssembly**. Browse
 
 ## Pihak ketiga
 - [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) beserta modelnya — Google, lisensi Apache 2.0.
+- [Mediabunny](https://mediabunny.dev) — memotong & menyusun video di browser (MPL-2.0).
+- Studio AI memakai layanan [fal.ai](https://fal.ai) (Nano Banana / Lucy Edit).
 - Font Baloo 2 (Google Fonts, SIL Open Font License).
 
 Efek, motif, kostum, dan ikon dibuat khusus untuk Kamera Lebay.
