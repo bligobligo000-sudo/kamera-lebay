@@ -492,3 +492,33 @@ body.studio {
     flex-basis: 100%;
   }
 }
+
+/* Remote Mode Siaran */
+.remote .kisi-pilihan {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+
+.remote .chip-pilihan .ikon {
+  font-size: 24px;
+}
+
+.bulat-warna {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  margin: 2px 0;
+}
+
+.status-remote {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--abu);
+  min-width: 84px;
+  text-align: right;
+}
+
+.status-remote.nyala {
+  color: #39ff7a;
+}

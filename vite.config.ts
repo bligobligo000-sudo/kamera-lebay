@@ -12,7 +12,7 @@ export default defineConfig({
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 1500,
-    rolldownOptions: { input: { utama: 'index.html', studio: 'studio.html' } },
+    rolldownOptions: { input: { utama: 'index.html', studio: 'studio.html', remote: 'remote.html' } },
   },
   server: { host: true },
 });

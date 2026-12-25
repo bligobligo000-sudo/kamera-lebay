@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Remote — Kamera Lebay</title>
+    <meta name="description" content="Pengendali Mode Siaran Kamera Lebay: ganti ekspresi, baju, rambut, dan layar hijau tanpa mengganggu tampilan yang ditangkap OBS." />
+    <meta name="theme-color" content="#120d1d" />
+    <link rel="icon" href="ikon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="studio remote">
+    <header class="studio-atas">
+      <a class="kembali" href="./?siaran" target="kamera-lebay-siaran">📺 Siaran</a>
+      <div class="logo"><span class="logo-ikon">🎛️</span><b>Remote</b></div>
+      <span id="status" class="status-remote" title="Status sambungan ke jendela siaran">● Mencari…</span>
+    </header>
+    <main class="studio-isi">
+      <p id="petunjuk-remote" class="kotak-pesan" hidden>
+        Jendela siaran belum terbuka. Buka <a href="./?siaran" target="kamera-lebay-siaran">Kamera Lebay</a> di browser yang sama, tekan <b>📺</b>, lalu kembali ke sini.
+      </p>
+      <section class="kartu">
+        <h2>😄 Ekspresi</h2>
+        <div id="r-ekspresi" class="kisi-pilihan"></div>
+        <label class="penggeser">
+          <span>Kekuatan</span>
+          <input type="range" id="r-kekuatan" min="0.5" max="2" step="0.1" value="1" />
+          <output id="r-kekuatan-nilai">1,0×</output>
+        </label>
+      </section>
+      <section class="kartu">
+        <h2>🎬 Latar</h2>
+        <div id="r-latar" class="kisi-pilihan"></div>
+      </section>
+      <section class="kartu">
+        <h2>👕 Baju</h2>
+        <div id="r-baju" class="kisi-pilihan"></div>
+      </section>
+      <section class="kartu">
+        <h2>💇 Rambut</h2>
+        <div id="r-rambut" class="kisi-pilihan"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/remote.ts"></script>
+  </body>
+</html>

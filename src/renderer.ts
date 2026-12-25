@@ -21,7 +21,7 @@ in vec2 vUv;
 out vec4 hasil;
 
 uniform sampler2D uVideo;
-uniform sampler2D uMasker;   // r = baju, g = rambut
+uniform sampler2D uMasker;   // r = baju, g = rambut, b = latar belakang
 uniform sampler2D uKostum;
 uniform vec2 uRes;
 uniform bool uCermin;
@@ -43,6 +43,9 @@ uniform float uRataLRambut;
 
 uniform bool uAdaKostum;
 uniform float uKlipKostum;
+
+uniform bool uLatar;              // Mode Siaran: latar belakang diganti warna polos (layar hijau)
+uniform vec3 uWarnaLatar;
 
 uniform int uJumlahRona;
 uniform vec4 uRonaGeo[MAKS_RONA];   // xy = pusat (px), zw = jari-jari (px)
@@ -208,7 +211,7 @@ void main() {
   vec3 c = texture(uVideo, uv).rgb;
   float L = dot(c, vec3(0.299, 0.587, 0.114));
 
-  vec2 m = uAdaMasker ? texture(uMasker, uv).rg : vec2(0.0);
+  vec3 m = uAdaMasker ? texture(uMasker, uv).rgb : vec3(0.0);
   float mBaju = smoothstep(0.35, 0.75, m.r);
   float mRambut = smoothstep(0.5, 0.85, m.g);
 
@@ -256,6 +259,9 @@ void main() {
     c = mix(c, diwarnai, kuat * w.a);
   }
 
+  // 6) Layar hijau untuk OBS/vMix/Resolume: latar diganti warna polos yang mudah di-key.
+  if (uLatar && uAdaMasker) c = mix(c, uWarnaLatar, smoothstep(0.4, 0.75, m.b));
+
   hasil = vec4(c, 1.0);
 }`;
 
@@ -294,6 +300,8 @@ export interface DataRender {
   rona: DataRona[];
   adaKostum: boolean;
   klipKostum: number;
+  /** Warna latar polos (Mode Siaran) atau null bila latar asli. */
+  latar?: [number, number, number] | null;
 }
 
 export class Pengolah {
@@ -325,7 +333,7 @@ export class Pengolah {
     const nama = [
       'uVideo', 'uMasker', 'uKostum', 'uRes', 'uCermin', 'uWaktu', 'uJumlahTitik', 'uTitik', 'uRS',
       'uAdaMasker', 'uModeBaju', 'uWarnaBaju', 'uMotif', 'uRataLBaju', 'uBingkaiMotif',
-      'uModeRambut', 'uWarnaRambut', 'uRataLRambut', 'uAdaKostum', 'uKlipKostum',
+      'uModeRambut', 'uWarnaRambut', 'uRataLRambut', 'uAdaKostum', 'uKlipKostum', 'uLatar', 'uWarnaLatar',
       'uJumlahRona', 'uRonaGeo', 'uRonaWarna', 'uRonaSudut',
     ];
     for (const n of nama) this.lok[n] = gl.getUniformLocation(this.program, n);
@@ -380,13 +388,13 @@ export class Pengolah {
     return this.gl.isContextLost();
   }
 
-  /** Masker 2 kanal (r = baju, g = rambut), nilai 0..255. */
+  /** Masker 3 kanal (r = baju, g = rambut, b = latar belakang), nilai 0..255. */
   aturMasker(data: Uint8Array, lebar: number, tinggi: number) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.texMasker);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, lebar, tinggi, 0, gl.RG, gl.UNSIGNED_BYTE, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, lebar, tinggi, 0, gl.RGB, gl.UNSIGNED_BYTE, data);
     this.adaMasker = true;
   }
 
@@ -447,6 +455,8 @@ export class Pengolah {
     gl.uniform1f(L.uRataLRambut, d.rambut.rataL);
     gl.uniform1i(L.uAdaKostum, d.adaKostum ? 1 : 0);
     gl.uniform1f(L.uKlipKostum, d.klipKostum);
+    gl.uniform1i(L.uLatar, d.latar ? 1 : 0);
+    gl.uniform3fv(L.uWarnaLatar, d.latar ?? [0, 0, 0]);
 
     const rona = d.rona.slice(0, MAKS_RONA);
     rona.forEach((r, i) => {

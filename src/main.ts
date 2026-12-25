@@ -17,6 +17,7 @@ import {
 } from './baju';
 import { Pengolah, type DataRona } from './renderer';
 import { Perekam, bagikanBlob, bisaBagikan, bisaMerekam, ekstensiDari, namaBerkas, unduhBlob } from './rekam';
+import { LATAR, URUTAN_LATAR, bukaSaluran, type Keadaan, type Latar, type Perintah } from './siaran';
 
 const $ = <E extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as E;
 
@@ -40,6 +41,8 @@ const S = {
   subBaju: 'warna' as 'warna' | 'motif' | 'kostum',
   rambut: { id: '', warna: '#ff5fb0', pelangi: false },
   mic: false,
+  siaran: false,
+  latar: 'asli' as Latar,
 };
 if (!KUALITAS[S.kualitas]) S.kualitas = 'normal';
 
@@ -103,6 +106,7 @@ let pemisah: ImageSegmenter | null = null;
 let pose: PoseLandmarker | null = null;
 let idxBaju = 4;
 let idxRambut = 1;
+let idxLatar = 0;
 const capWajah = new CapWaktu();
 const capPemisah = new CapWaktu();
 const capPose = new CapWaktu();
@@ -151,6 +155,7 @@ async function pastikanPemisah() {
     };
     idxBaju = cari('cloth', 4);
     idxRambut = cari('hair', 1);
+    idxLatar = cari('background', 0);
     toast('Siap! Tampakkan badan sampai dada 👕');
   } catch (e) {
     console.error(e);
@@ -318,12 +323,14 @@ function jalankanPemisah() {
     if (!masker?.length) return;
     const mb = masker[idxBaju];
     const mr = masker[idxRambut];
+    const ml = masker[idxLatar];
     if (!mb || !mr) return;
     const w = mb.width;
     const h = mb.height;
     const baju = mb.getAsFloat32Array();
     const rambut = mr.getAsFloat32Array();
-    const data = new Uint8Array(w * h * 2);
+    const latar = ml?.getAsFloat32Array();
+    const data = new Uint8Array(w * h * 3);
     const px = ctxKecil.getImageData(0, 0, lebar, tinggi).data;
     let jmlB = 0;
     let totB = 0;
@@ -333,8 +340,9 @@ function jalankanPemisah() {
       const sy = Math.min(tinggi - 1, Math.floor((y * tinggi) / h));
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
-        data[i * 2] = baju[i] * 255;
-        data[i * 2 + 1] = rambut[i] * 255;
+        data[i * 3] = baju[i] * 255;
+        data[i * 3 + 1] = rambut[i] * 255;
+        data[i * 3 + 2] = latar ? latar[i] * 255 : 0;
         if (baju[i] > 0.6 || rambut[i] > 0.6) {
           const sx = Math.min(lebar - 1, Math.floor((x * lebar) / w));
           const k = (sy * lebar + sx) * 4;
@@ -438,7 +446,7 @@ function langkah(sekarang: number) {
     }
 
     // 2) Pemisah baju/rambut & pose (bergiliran supaya ringan).
-    const perluPemisah = pemisah && (S.baju.jenis !== 'asli' || S.rambut.id);
+    const perluPemisah = pemisah && (S.baju.jenis !== 'asli' || S.rambut.id || S.latar !== 'asli');
     const perluPose = pose && S.baju.jenis === 'kostum';
     if (perluPemisah || perluPose) {
       const skala = 256 / Math.max(W, H);
@@ -547,6 +555,7 @@ function langkah(sekarang: number) {
     rona,
     adaKostum: adaKostumDalam,
     klipKostum: 1,
+    latar: LATAR[S.latar].warna,
   });
 
   // 6) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + efek + tanda air.
@@ -771,6 +780,7 @@ function isiCarousel(wadah: HTMLElement, item: ItemChip[], aktif: string, pilih:
       wadah.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
       b.setAttribute('aria-pressed', 'true');
       pilih(it.id, b);
+      laporKeadaan();
     });
     wadah.appendChild(b);
   }
@@ -955,6 +965,149 @@ $('#btn-mulai').addEventListener('click', async () => {
   await tungguAI();
 });
 $('#btn-mulai-berkas').addEventListener('click', () => inputBerkas.click());
+
+// ---------- Mode Siaran (OBS / vMix / Resolume) ----------
+
+const saluran = bukaSaluran();
+
+function aturLatar(l: Latar) {
+  S.latar = l;
+  if (l !== 'asli') pastikanPemisah();
+  laporKeadaan();
+}
+
+function pilihEkspresi(id: string) {
+  if (!PRESET.some((p) => p.id === id)) return;
+  campur.aktif = id;
+  bangunEkspresi();
+  laporKeadaan();
+}
+
+async function masukSiaran() {
+  if (!S.sumber) {
+    const ok = await mulaiKamera();
+    if (!ok) return;
+    $('#sambutan').hidden = true;
+    void tungguAI();
+  }
+  S.siaran = true;
+  document.body.classList.add('siaran');
+  $('#bantuan-siaran').hidden = false;
+  setTimeout(() => ($('#bantuan-siaran').hidden = true), 6000);
+  laporKeadaan();
+}
+
+function keluarSiaran() {
+  S.siaran = false;
+  document.body.classList.remove('siaran', 'kursor-sembunyi');
+  $('#bantuan-siaran').hidden = true;
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  laporKeadaan();
+}
+
+function layarPenuh() {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+
+function laporKeadaan() {
+  if (!saluran) return;
+  const keadaan: Keadaan = {
+    aksi: 'keadaan',
+    ekspresi: campur.aktif,
+    kekuatan: S.kekuatan,
+    baju: { jenis: S.baju.jenis, warna: S.baju.warna, motif: S.baju.motif, kostum: S.baju.kostum },
+    rambut: S.rambut.id,
+    latar: S.latar,
+    siaran: S.siaran,
+  };
+  saluran.postMessage(keadaan);
+}
+
+function terapkanPerintah(p: Perintah) {
+  switch (p.aksi) {
+    case 'ekspresi':
+      return pilihEkspresi(p.id);
+    case 'kekuatan':
+      S.kekuatan = Math.min(2, Math.max(0.5, p.nilai));
+      $<HTMLInputElement>('#kekuatan').value = String(S.kekuatan);
+      $('#nilai-kekuatan').textContent = `${S.kekuatan.toFixed(1)}×`;
+      break;
+    case 'baju':
+      if (p.jenis === 'warna' && p.nilai) S.baju.warna = p.nilai;
+      if (p.jenis === 'motif' && p.nilai) S.baju.motif = Number(p.nilai);
+      if (p.jenis === 'kostum' && p.nilai) S.baju.kostum = p.nilai;
+      pilihBaju(p.jenis);
+      bangunBaju();
+      break;
+    case 'rambut': {
+      const w = WARNA_RAMBUT.find((x) => x.id === p.id);
+      S.rambut = w ? { id: w.id, warna: w.hex, pelangi: !!w.pelangi } : { ...S.rambut, id: '' };
+      if (w) pastikanPemisah();
+      bangunRambut();
+      break;
+    }
+    case 'latar':
+      if (LATAR[p.nilai]) aturLatar(p.nilai);
+      return;
+    case 'tanya':
+      break;
+  }
+  laporKeadaan();
+}
+
+saluran?.addEventListener('message', (e: MessageEvent<Perintah | Keadaan>) => {
+  if (e.data && e.data.aksi !== 'keadaan') terapkanPerintah(e.data);
+});
+
+// Pintasan keyboard: 0–9 ekspresi, ←/→ ganti ekspresi, G layar hijau, S siaran, F layar penuh, H bantuan.
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const target = e.target as HTMLElement;
+  if (target.closest('input, textarea, select, dialog[open]')) return;
+  const k = e.key.toLowerCase();
+  if (/^[0-9]$/.test(k)) {
+    const p = PRESET[Number(k)];
+    if (p) pilihEkspresi(p.id);
+  } else if (k === 'arrowright' || k === 'arrowleft') {
+    const i = PRESET.findIndex((p) => p.id === campur.aktif);
+    const n = PRESET.length;
+    pilihEkspresi(PRESET[(i + (k === 'arrowright' ? 1 : n - 1)) % n].id);
+  } else if (k === 'g') {
+    const l = URUTAN_LATAR[(URUTAN_LATAR.indexOf(S.latar) + 1) % URUTAN_LATAR.length];
+    aturLatar(l);
+    if (!S.siaran) toast(LATAR[l].nama);
+  } else if (k === 's') {
+    if (S.siaran) keluarSiaran();
+    else void masukSiaran();
+  } else if (k === 'f') layarPenuh();
+  else if (k === 'h' && S.siaran) $('#bantuan-siaran').hidden = !$('#bantuan-siaran').hidden;
+  else if (k === 'escape' && S.siaran && !document.fullscreenElement) keluarSiaran();
+  else return;
+  e.preventDefault();
+});
+
+// Kursor disembunyikan saat diam supaya tidak ikut tertangkap OBS.
+let waktuKursor = 0;
+document.addEventListener('pointermove', () => {
+  document.body.classList.remove('kursor-sembunyi');
+  clearTimeout(waktuKursor);
+  if (S.siaran) waktuKursor = window.setTimeout(() => document.body.classList.add('kursor-sembunyi'), 2000);
+});
+
+$('#btn-siaran').addEventListener('click', () => void masukSiaran());
+$('#siaran-keluar').addEventListener('click', keluarSiaran);
+$('#siaran-penuh').addEventListener('click', layarPenuh);
+$('#siaran-remote').addEventListener('click', () =>
+  window.open('remote.html', 'kamera-lebay-remote', 'popup,width=460,height=820'),
+);
+document.querySelectorAll<HTMLButtonElement>('[data-latar]').forEach((b) =>
+  b.addEventListener('click', () => aturLatar(b.dataset.latar as Latar)),
+);
+if (new URLSearchParams(location.search).has('siaran')) {
+  $('#btn-mulai').textContent = '▶ Mulai Mode Siaran';
+  $('#btn-mulai').addEventListener('click', () => void masukSiaran(), { once: true });
+}
 
 // ---------- Mulai ----------
 

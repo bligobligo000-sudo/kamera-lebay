@@ -27,6 +27,7 @@
           <button id="btn-kualitas" class="pil" type="button" title="Kualitas gambar">Normal</button>
           <button id="btn-ganti-kamera" class="ikon-btn" type="button" title="Ganti kamera depan/belakang" aria-label="Ganti kamera" hidden>🔄</button>
           <button id="btn-sumber" class="ikon-btn" type="button" title="Pakai video dari galeri" aria-label="Pakai video dari galeri">🎞️</button>
+          <button id="btn-siaran" class="ikon-btn hanya-lebar" type="button" title="Mode Siaran untuk OBS / vMix / Resolume (tombol S)" aria-label="Mode Siaran">📺</button>
           <button id="btn-info" class="ikon-btn" type="button" title="Cara pakai & privasi" aria-label="Info">❔</button>
         </div>
       </header>
@@ -35,6 +36,22 @@
         <canvas id="layar" aria-label="Pratinjau kamera"></canvas>
         <div id="lencana-rekam" class="lencana-rekam" hidden><i></i><span>00:00</span></div>
         <div id="petunjuk" class="petunjuk" hidden></div>
+        <div id="bantuan-siaran" class="bantuan-siaran" hidden>
+          <b>📺 Mode Siaran</b>
+          <p>Tangkap jendela ini di OBS (Window Capture) — atau lanjutkan ke vMix/Resolume lewat OBS Virtual Camera, NDI, atau Spout.</p>
+          <div class="baris-latar">
+            <button type="button" data-latar="asli">Latar asli</button>
+            <button type="button" data-latar="hijau">🟩 Hijau</button>
+            <button type="button" data-latar="biru">🟦 Biru</button>
+            <button type="button" data-latar="hitam">⬛ Hitam</button>
+          </div>
+          <p class="kecil"><kbd>0</kbd>–<kbd>9</kbd> ekspresi · <kbd>←</kbd><kbd>→</kbd> ganti ekspresi · <kbd>G</kbd> latar · <kbd>F</kbd> layar penuh · <kbd>H</kbd> sembunyikan/tampilkan bantuan · <kbd>S</kbd> keluar</p>
+          <div class="baris-latar">
+            <button type="button" id="siaran-remote">🎛️ Buka Remote</button>
+            <button type="button" id="siaran-penuh">⛶ Layar penuh</button>
+            <button type="button" id="siaran-keluar">✕ Keluar</button>
+          </div>
+        </div>
         <div id="memuat" class="memuat" hidden>
           <div class="pemutar"></div>
           <p id="memuat-teks">Menyiapkan AI…</p>
@@ -129,6 +146,14 @@
         </ul>
         <h2>Privasi</h2>
         <p>Kamera, mikrofon, dan video hanya diproses di browser perangkatmu. Tidak ada yang diunggah. Hasil rekaman hanya tersimpan bila kamu menekan Simpan/Bagikan.</p>
+        <h2>Siaran langsung (OBS, vMix, Resolume)</h2>
+        <ol>
+          <li>Di komputer, tekan <b>📺</b> (atau tombol <kbd>S</kbd>) — tombol-tombol hilang, tinggal gambar kamera.</li>
+          <li>Tekan <kbd>G</kbd> untuk <b>layar hijau</b> bila ingin latar diganti di OBS (Chroma Key).</li>
+          <li>Di OBS: tambah sumber <b>Window Capture</b> → pilih jendela browser ini. Untuk vMix/Resolume: nyalakan <b>OBS Virtual Camera</b>, NDI, atau Spout lalu pilih di vMix/Resolume.</li>
+          <li>Ganti ekspresi dengan tombol angka <kbd>0</kbd>–<kbd>9</kbd>, atau buka <b>🎛️ Remote</b> di jendela lain supaya bisa diklik tanpa mengganggu tampilan.</li>
+        </ol>
+        <p class="kecil">Tips: jendela tanpa bilah alamat — buat pintasan Chrome dengan <code>--app=https://bligobligo000-sudo.github.io/kamera-lebay/?siaran</code>.</p>
         <h2>Mau hasil yang terlihat nyata?</h2>
         <p>Coba <a href="studio.html">✨ Studio AI</a>: pilih foto/video, lalu AI di server mengubah ekspresi atau baju seolah-olah asli (perlu menunggu ±20 detik untuk foto, ±2–3 menit untuk video).</p>
         <h2>Aturan main</h2>
