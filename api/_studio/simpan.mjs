@@ -1,5 +1,6 @@
-// Penyimpanan kecil untuk jatah harian & daftar pekerjaan: Upstash Redis lewat REST
-// (tanpa pustaka tambahan). Untuk uji lokal: STUDIO_SIMPAN=memori.
+// Penyimpanan kecil untuk jatah harian: Upstash Redis lewat REST (tanpa pustaka tambahan).
+// Dipakai sesedikit mungkin — data pekerjaan dibawa tiket bertanda tangan, bukan disimpan.
+// Semua kunci berawalan "kl:". Untuk uji lokal: STUDIO_SIMPAN=memori.
 
 export function buatPenyimpanan(env = process.env, ambil = fetch) {
   if (env.STUDIO_SIMPAN === 'memori') return penyimpananMemori();
@@ -35,12 +36,9 @@ function penyimpananUpstash(url, token, ambil) {
       const [nilai] = await pipa([['MGET', ...kunci]]);
       return nilai.map((n) => Number(n ?? 0));
     },
-    async taruh(kunci, nilai, ttlDetik) {
-      await pipa([['SET', kunci, JSON.stringify(nilai), 'EX', String(ttlDetik)]]);
-    },
-    async baca(kunci) {
-      const [nilai] = await pipa([['GET', kunci]]);
-      return nilai == null ? null : JSON.parse(nilai);
+    async sekali(kunci, ttlDetik) {
+      const [hasil] = await pipa([['SET', kunci, '1', 'NX', 'EX', String(ttlDetik)]]);
+      return hasil === 'OK';
     },
   };
 }
@@ -69,12 +67,10 @@ function penyimpananMemori() {
     async angka(kunci) {
       return kunci.map((k) => Number(hidup(k)?.nilai ?? 0));
     },
-    async taruh(kunci, nilai, ttlDetik) {
-      peta.set(kunci, { nilai: JSON.stringify(nilai), sampai: Date.now() + ttlDetik * 1000 });
-    },
-    async baca(kunci) {
-      const isi = hidup(kunci);
-      return isi ? JSON.parse(isi.nilai) : null;
+    async sekali(kunci, ttlDetik) {
+      if (hidup(kunci)) return false;
+      peta.set(kunci, { nilai: 1, sampai: Date.now() + ttlDetik * 1000 });
+      return true;
     },
   };
 }

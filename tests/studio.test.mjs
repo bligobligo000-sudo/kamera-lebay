@@ -60,12 +60,12 @@ async function unggah(jenis, tipe, data, opsi) {
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const put = await fal.ambil(r.data.uploadUrl, { method: 'PUT', body: data, headers: { 'Content-Type': tipe } });
   assert.equal(put.status, 200);
-  return r.data.fileUrl;
+  return { berkas: r.data.fileUrl, tiket: r.data.tiket };
 }
 
 async function tungguSelesai(id) {
   for (let i = 0; i < 10; i++) {
-    const r = await panggil('GET', `status?id=${id}`);
+    const r = await panggil('GET', `status?id=${encodeURIComponent(id)}`);
     assert.equal(r.status, 200);
     if (r.data.status === 'selesai' || r.data.status === 'gagal') return r.data;
   }
@@ -83,24 +83,24 @@ test('belum aktif tanpa kunci fal', async () => {
 });
 
 test('alur foto lengkap: unggah → kirim → antre → selesai', async () => {
-  const url = await unggah('foto', 'image/jpeg', new Uint8Array(2000));
-  const k = await panggil('POST', 'kirim', { jenis: 'foto', berkas: url, ekspresi: 'menangis', baju: 'batik', setuju: true });
+  const u = await unggah('foto', 'image/jpeg', new Uint8Array(2000));
+  const k = await panggil('POST', 'kirim', { jenis: 'foto', ...u, ekspresi: 'menangis', baju: 'batik', setuju: true });
   assert.equal(k.status, 200, JSON.stringify(k.data));
 
   const kirimKeFal = fal.log.find((l) => l.metode === 'POST' && l.url.startsWith('https://queue.fal.run/'));
   assert.equal(kirimKeFal.url, 'https://queue.fal.run/fal-ai/nano-banana/edit');
   const badan = JSON.parse(kirimKeFal.badan);
-  assert.deepEqual(badan.image_urls, [url]);
+  assert.deepEqual(badan.image_urls, [u.berkas]);
   assert.match(badan.prompt, /tears streaming/);
   assert.match(badan.prompt, /batik/);
   assert.match(badan.prompt, /same real person/);
   assert.match(kirimKeFal.kepala['x-fal-object-lifecycle-preference'], /604800/);
 
-  const pertama = await panggil('GET', `status?id=${k.data.id}`);
+  const pertama = await panggil('GET', `status?id=${encodeURIComponent(k.data.id)}`);
   assert.equal(pertama.data.status, 'antre');
   const hasil = await tungguSelesai(k.data.id);
   assert.equal(hasil.status, 'selesai');
-  assert.equal(hasil.hasil.url, url);
+  assert.equal(hasil.hasil.url, u.berkas);
   assert.equal(hasil.hasil.tipe, 'foto');
 
   const info = await panggil('GET', 'info');
@@ -109,8 +109,8 @@ test('alur foto lengkap: unggah → kirim → antre → selesai', async () => {
 
 test('jatah foto per orang habis setelah 5, orang lain masih bisa', async () => {
   for (let i = 0; i < 5; i++) {
-    const url = await unggah('foto', 'image/jpeg', new Uint8Array(100));
-    const k = await panggil('POST', 'kirim', { jenis: 'foto', berkas: url, ekspresi: 'senyum', setuju: true });
+    const u = await unggah('foto', 'image/jpeg', new Uint8Array(100));
+    const k = await panggil('POST', 'kirim', { jenis: 'foto', ...u, ekspresi: 'senyum', setuju: true });
     assert.equal(k.status, 200);
   }
   const ditolak = await panggil('POST', 'unggah', { jenis: 'foto', tipe: 'image/jpeg', ukuran: 100 });
@@ -122,8 +122,8 @@ test('jatah foto per orang habis setelah 5, orang lain masih bisa', async () => 
 
 test('pekerjaan gagal mengembalikan jatah dan memberi pesan ramah', async () => {
   fal = buatFalTiruan({ gagal: { detail: [{ msg: 'Content flagged by safety checker' }] } });
-  const url = await unggah('foto', 'image/png', new Uint8Array(100));
-  const k = await panggil('POST', 'kirim', { jenis: 'foto', berkas: url, baju: 'jas', setuju: true });
+  const u = await unggah('foto', 'image/png', new Uint8Array(100));
+  const k = await panggil('POST', 'kirim', { jenis: 'foto', ...u, baju: 'jas', setuju: true });
   const hasil = await tungguSelesai(k.data.id);
   assert.equal(hasil.status, 'gagal');
   assert.match(hasil.pesan, /filter keamanan/);
@@ -133,15 +133,15 @@ test('pekerjaan gagal mengembalikan jatah dan memberi pesan ramah', async () => 
 
 test('video: durasi diperiksa dari MP4, satu pilihan saja', async () => {
   const pendek = await unggah('video', 'video/mp4', mp4Contoh(4.9));
-  const dua = await panggil('POST', 'kirim', { jenis: 'video', berkas: pendek, ekspresi: 'senyum', baju: 'jas', setuju: true });
+  const dua = await panggil('POST', 'kirim', { jenis: 'video', ...pendek, ekspresi: 'senyum', baju: 'jas', setuju: true });
   assert.equal(dua.status, 400);
 
-  const k = await panggil('POST', 'kirim', { jenis: 'video', berkas: pendek, baju: 'pahlawan', setuju: true });
+  const k = await panggil('POST', 'kirim', { jenis: 'video', ...pendek, baju: 'pahlawan', setuju: true });
   assert.equal(k.status, 200, JSON.stringify(k.data));
   const kirimKeFal = fal.log.find((l) => l.metode === 'POST' && l.url.startsWith('https://queue.fal.run/'));
   assert.equal(kirimKeFal.url, 'https://queue.fal.run/decart/lucy-edit/pro');
   const badan = JSON.parse(kirimKeFal.badan);
-  assert.equal(badan.video_url, pendek);
+  assert.equal(badan.video_url, pendek.berkas);
   assert.equal(badan.resolution, '720p');
   assert.match(badan.prompt, /^Change the person's clothing to a blue superhero costume/);
   const hasil = await tungguSelesai(k.data.id);
@@ -150,17 +150,29 @@ test('video: durasi diperiksa dari MP4, satu pilihan saja', async () => {
 
 test('video terlalu panjang atau bukan MP4 ditolak sebelum jatah terpakai', async () => {
   const panjang = await unggah('video', 'video/mp4', mp4Contoh(9, { moovDiAkhir: true }), { ip: '5.5.5.5' });
-  const r = await panggil('POST', 'kirim', { jenis: 'video', berkas: panjang, ekspresi: 'kaget', setuju: true }, { ip: '5.5.5.5' });
+  const r = await panggil('POST', 'kirim', { jenis: 'video', ...panjang, ekspresi: 'kaget', setuju: true }, { ip: '5.5.5.5' });
   assert.equal(r.status, 400);
   assert.match(r.data.pesan, /maksimal 5 detik/);
 
   const palsu = await unggah('video', 'video/mp4', new Uint8Array(400).fill(7), { ip: '5.5.5.5' });
-  const r2 = await panggil('POST', 'kirim', { jenis: 'video', berkas: palsu, ekspresi: 'kaget', setuju: true }, { ip: '5.5.5.5' });
+  const r2 = await panggil('POST', 'kirim', { jenis: 'video', ...palsu, ekspresi: 'kaget', setuju: true }, { ip: '5.5.5.5' });
   assert.equal(r2.status, 400);
   assert.match(r2.data.pesan, /MP4/);
 
   const info = await panggil('GET', 'info', null, { ip: '5.5.5.5' });
   assert.equal(info.data.video.sisa, 1);
+});
+
+test('jatah dikembalikan sekali saja walau status gagal ditanya berulang', async () => {
+  fal = buatFalTiruan({ gagal: { detail: 'something failed' } });
+  const u = await unggah('foto', 'image/jpeg', new Uint8Array(100));
+  const k = await panggil('POST', 'kirim', { jenis: 'foto', ...u, ekspresi: 'kaget', setuju: true });
+  await tungguSelesai(k.data.id);
+  for (let i = 0; i < 3; i++) await panggil('GET', `status?id=${encodeURIComponent(k.data.id)}`);
+  const info = await panggil('GET', 'info');
+  assert.equal(info.data.foto.sisa, 5);
+  const salah = await panggil('GET', 'status?id=bukan.tiket');
+  assert.equal(salah.status, 404);
 });
 
 test('durasi dibaca juga dari mvhd versi 1', () => {
@@ -182,12 +194,18 @@ test('menolak berkas yang tidak diunggah lewat Studio, pilihan asing, dan tanpa 
     setuju: true,
   });
   assert.equal(asing.status, 400);
-  const url = await unggah('foto', 'image/jpeg', new Uint8Array(100));
-  const pilihan = await panggil('POST', 'kirim', { jenis: 'foto', berkas: url, baju: 'tanpa-baju', setuju: true });
+  const asli = await unggah('foto', 'image/jpeg', new Uint8Array(100));
+  const tukar = await panggil('POST', 'kirim', { jenis: 'foto', berkas: 'https://contoh.com/lain.jpg', tiket: asli.tiket, ekspresi: 'senyum', setuju: true });
+  assert.equal(tukar.status, 400, 'tiket hanya berlaku untuk berkasnya sendiri');
+  const [isi] = asli.tiket.split('.');
+  const palsu = await panggil('POST', 'kirim', { jenis: 'foto', ...asli, tiket: `${isi}.AAAA`, ekspresi: 'senyum', setuju: true });
+  assert.equal(palsu.status, 400, 'tanda tangan palsu ditolak');
+  const u = await unggah('foto', 'image/jpeg', new Uint8Array(100));
+  const pilihan = await panggil('POST', 'kirim', { jenis: 'foto', ...u, baju: 'tanpa-baju', setuju: true });
   assert.equal(pilihan.status, 400);
-  const tanpaSetuju = await panggil('POST', 'kirim', { jenis: 'foto', berkas: url, ekspresi: 'senyum' });
+  const tanpaSetuju = await panggil('POST', 'kirim', { jenis: 'foto', ...u, ekspresi: 'senyum' });
   assert.equal(tanpaSetuju.status, 400);
-  const kosong = await panggil('POST', 'kirim', { jenis: 'foto', berkas: url, setuju: true });
+  const kosong = await panggil('POST', 'kirim', { jenis: 'foto', ...u, setuju: true });
   assert.equal(kosong.status, 400);
   assert.equal(fal.log.filter((l) => l.url.startsWith('https://queue.fal.run/')).length, 0);
 });

@@ -11,6 +11,7 @@ import {
   type InfoStudio,
   type Jenis,
   type Pilihan,
+  type Unggahan,
 } from './api';
 import { bacaInfoVideo, bisaSiapkanVideo, siapkanFoto, siapkanVideo, ukuranKeluaran, type InfoVideo } from './siapkan';
 import { fotoBertanda, videoBertanda, type SuaraAsli } from './tanda';
@@ -56,13 +57,13 @@ const el = {
   fileVideoKamera: $<HTMLInputElement>('#file-video-kamera'),
 };
 
-/** Bahan yang sudah dipilih pengguna. `urlUnggah` diisi setelah terkirim agar bisa dipakai ulang. */
+/** Bahan yang sudah dipilih pengguna. `unggahan` diisi setelah terkirim agar bisa dipakai ulang. */
 interface Bahan {
   jenis: Jenis;
   berkas: File;
   urlPratinjau: string;
   video?: InfoVideo;
-  urlUnggah?: string;
+  unggahan?: Unggahan;
   mulaiUnggah?: number;
 }
 
@@ -338,7 +339,7 @@ async function buat() {
   const maks = state.info?.video.maksDetik ?? 5;
   try {
     const mulai = bahan.jenis === 'video' ? Number(el.potongMulai.value) : 0;
-    if (!bahan.urlUnggah || bahan.mulaiUnggah !== mulai) {
+    if (!bahan.unggahan || bahan.mulaiUnggah !== mulai) {
       let blob: Blob;
       if (bahan.jenis === 'foto') {
         tampilkanProses('Menyiapkan foto…', null);
@@ -350,7 +351,7 @@ async function buat() {
         );
       }
       tampilkanProses('Mengunggah…', 0);
-      bahan.urlUnggah = await unggahBerkas(bahan.jenis, blob, (r) =>
+      bahan.unggahan = await unggahBerkas(bahan.jenis, blob, (r) =>
         tampilkanProses('Mengunggah…', r, `${Math.round(r * 100)}% dari ${(blob.size / 1048576).toFixed(1)} MB`),
       );
       bahan.mulaiUnggah = mulai;
@@ -358,7 +359,8 @@ async function buat() {
     tampilkanProses('Mengirim ke AI…', null);
     const kerja = await mulaiKerja({
       jenis: bahan.jenis,
-      berkas: bahan.urlUnggah,
+      berkas: bahan.unggahan.fileUrl,
+      tiket: bahan.unggahan.tiket,
       ...(ekspresi ? { ekspresi } : {}),
       ...(baju ? { baju } : {}),
       setuju: true,
@@ -367,7 +369,7 @@ async function buat() {
       id: kerja.id,
       jenis: bahan.jenis,
       label: labelPilihan(ekspresi, baju),
-      sebelum: bahan.urlUnggah,
+      sebelum: bahan.unggahan.fileUrl,
       waktu: Date.now(),
       mulai,
     };
@@ -377,7 +379,7 @@ async function buat() {
   } catch (e) {
     el.proses.hidden = true;
     toast(e instanceof GalatStudio ? e.message : 'Ada yang gagal. Coba lagi ya.', 6000);
-    if (e instanceof GalatStudio && e.status === 400 && /Unggah ulang/.test(e.message)) bahan.urlUnggah = undefined;
+    if (e instanceof GalatStudio && e.status === 400 && /Unggah ulang/.test(e.message)) bahan.unggahan = undefined;
     console.error(e);
   } finally {
     state.sibuk = false;
@@ -459,7 +461,7 @@ function tampilkanHasil(catatan: CatatanRiwayat, suara: SuaraAsli | null) {
     el.hasilMedia.replaceChildren(video, label, ...(catatan.sebelum ? [sebelum] : []));
   }
   el.btnBagikan.hidden = !('share' in navigator);
-  el.btnLagi.hidden = !state.bahan?.urlUnggah || state.bahan.urlUnggah !== catatan.sebelum;
+  el.btnLagi.hidden = state.bahan?.unggahan?.fileUrl !== catatan.sebelum;
   el.hasil.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -597,7 +599,7 @@ function tampilkanRiwayat() {
 async function bukaRiwayat(c: CatatanRiwayat) {
   if (c.gagal) return toast(c.gagal, 5000);
   if (c.hasil) {
-    const suara = state.bahan?.urlUnggah === c.sebelum && state.bahan ? { berkas: state.bahan.berkas, mulai: c.mulai ?? 0 } : null;
+    const suara = state.bahan && state.bahan.unggahan?.fileUrl === c.sebelum ? { berkas: state.bahan.berkas, mulai: c.mulai ?? 0 } : null;
     return tampilkanHasil(c, suara);
   }
   if (state.sibuk) return toast('Tunggu yang sedang dibuat selesai dulu ya.');

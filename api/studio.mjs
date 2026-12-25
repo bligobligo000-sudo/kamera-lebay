@@ -3,13 +3,14 @@
 //   GET  /api/studio/info            → pilihan, jatah, status siap
 //   POST /api/studio/unggah          → alamat unggah langsung ke penyimpanan fal
 //   POST /api/studio/kirim           → mulai pekerjaan AI
-//   GET  /api/studio/status?id=...   → status & hasil
+//   GET  /api/studio/status?id=...   → status & hasil (id = tiket pekerjaan bertanda tangan)
 
 import { createHash, randomBytes } from 'node:crypto';
 import { BAJU, EKSPRESI, cariBaju, cariEkspresi, perintahFoto, perintahVideo } from './_studio/preset.mjs';
 import { masukanFoto, masukanVideo, modelDipakai, perkiraanBiaya, urlHasil } from './_studio/model.mjs';
 import { durasiMp4 } from './_studio/mp4.mjs';
 import { buatPenyimpanan } from './_studio/simpan.mjs';
+import { bacaTiket, buatTiket } from './_studio/tiket.mjs';
 
 const FAL_REST = 'https://rest.fal.ai';
 const FAL_ANTRE = 'https://queue.fal.run';
@@ -173,15 +174,15 @@ async function aksiUnggah(request, ctx) {
     console.error('unggah gagal', res.status, res.data);
     throw new Galat(502, 'Tempat unggah sedang bermasalah. Coba lagi sebentar.');
   }
-  await simpan.taruh(`kl:berkas:${sidik(res.data.file_url)}`, { jenis }, HARI);
-  return { uploadUrl: res.data.upload_url, fileUrl: res.data.file_url };
+  const tiket = buatTiket(env, { u: res.data.file_url, j: jenis }, HARI);
+  return { uploadUrl: res.data.upload_url, fileUrl: res.data.file_url, tiket };
 }
 
 async function aksiKirim(request, ctx) {
   wajibSiap(ctx);
   const { env, simpan, ambil } = ctx;
   const masukan = await bacaJson(request);
-  const { jenis, berkas, setuju } = masukan;
+  const { jenis, berkas, tiket, setuju } = masukan;
   if (jenis !== 'foto' && jenis !== 'video') throw new Galat(400, 'Jenis tidak dikenal.');
   if (setuju !== true) throw new Galat(400, 'Centang dulu persetujuan penggunaan.');
   const ekspresi = masukan.ekspresi ? cariEkspresi(masukan.ekspresi) : null;
@@ -190,8 +191,8 @@ async function aksiKirim(request, ctx) {
   if (!ekspresi && !baju) throw new Galat(400, 'Pilih ekspresi atau baju dulu.');
   if (jenis === 'video' && ekspresi && baju) throw new Galat(400, 'Untuk video, pilih satu saja: ekspresi atau baju.');
 
-  const catatan = typeof berkas === 'string' ? await simpan.baca(`kl:berkas:${sidik(berkas)}`) : null;
-  if (!catatan || catatan.jenis !== jenis) throw new Galat(400, 'Berkas tidak dikenal. Unggah ulang ya.');
+  const izin = bacaTiket(env, tiket);
+  if (!izin || izin.u !== berkas || izin.j !== jenis) throw new Galat(400, 'Berkas tidak dikenal. Unggah ulang ya.');
 
   const atur = aturan(env);
   const model = modelDipakai(env);
@@ -238,58 +239,43 @@ async function aksiKirim(request, ctx) {
     throw new Galat(502, pesanGagalFal(res.data));
   }
 
-  const id = res.data.request_id;
-  await simpan.taruh(
-    `kl:kerja:${id}`,
-    {
-      jenis,
-      model: namaModel,
-      statusUrl: res.data.status_url,
-      responseUrl: res.data.response_url,
-      jatah: [k.orang, k.semua],
-      mulai: Date.now(),
-      detik,
-      biaya: perkiraanBiaya(namaModel, detik),
-    },
-    8 * HARI,
+  const biaya = perkiraanBiaya(namaModel, detik);
+  console.log('kirim', namaModel, res.data.request_id, `${detik.toFixed(1)} dtk`, biaya == null ? '' : `~$${biaya.toFixed(3)}`);
+  const id = buatTiket(
+    env,
+    { i: res.data.request_id, j: jenis, s: res.data.status_url, r: res.data.response_url, k: [k.orang, k.semua], m: Date.now() },
+    7 * HARI,
   );
   return { id, perkiraanDetik: jenis === 'foto' ? 20 : 150 };
 }
 
 async function aksiStatus(request, ctx) {
   const { env, simpan, ambil } = ctx;
-  if (!simpan || !env.FAL_KEY) throw new Galat(503, 'Studio AI belum aktif.');
-  const id = new URL(request.url).searchParams.get('id') || '';
-  if (!/^[A-Za-z0-9-]{8,80}$/.test(id)) throw new Galat(400, 'Kode pekerjaan tidak sah.');
-  const kunci = `kl:kerja:${id}`;
-  const kerja = await simpan.baca(kunci);
-  if (!kerja) throw new Galat(404, 'Pekerjaan tidak ditemukan atau sudah kedaluwarsa.');
-  if (kerja.hasil) return { status: 'selesai', hasil: kerja.hasil, jenis: kerja.jenis };
-  if (kerja.gagal) return { status: 'gagal', pesan: kerja.gagal, jenis: kerja.jenis };
+  if (!env.FAL_KEY) throw new Galat(503, 'Studio AI belum aktif.');
+  const kerja = bacaTiket(env, new URL(request.url).searchParams.get('id'));
+  if (!kerja?.i) throw new Galat(404, 'Pekerjaan tidak ditemukan atau sudah kedaluwarsa.');
+  const jenis = kerja.j;
+  const berjalan = Math.round((Date.now() - kerja.m) / 1000);
 
-  const st = await panggilFal(ambil, env, kerja.statusUrl, { method: 'GET' });
+  const st = await panggilFal(ambil, env, kerja.s, { method: 'GET' });
   if (!st.ok) {
-    console.error('status gagal', st.status, st.data);
-    return { status: 'proses', jenis: kerja.jenis, detikBerjalan: Math.round((Date.now() - kerja.mulai) / 1000) };
+    console.error('status gagal', kerja.i, st.status, st.data);
+    if (st.status === 404) throw new Galat(404, 'Pekerjaan tidak ditemukan atau sudah kedaluwarsa.');
+    return { status: 'proses', jenis, detikBerjalan: berjalan };
   }
-  const berjalan = Math.round((Date.now() - kerja.mulai) / 1000);
   if (st.data.status === 'IN_QUEUE') {
-    return { status: 'antre', posisi: st.data.queue_position ?? null, jenis: kerja.jenis, detikBerjalan: berjalan };
+    return { status: 'antre', posisi: st.data.queue_position ?? null, jenis, detikBerjalan: berjalan };
   }
-  if (st.data.status !== 'COMPLETED') return { status: 'proses', jenis: kerja.jenis, detikBerjalan: berjalan };
+  if (st.data.status !== 'COMPLETED') return { status: 'proses', jenis, detikBerjalan: berjalan };
 
-  const r = st.data.error ? { ok: false, data: st.data } : await panggilFal(ambil, env, kerja.responseUrl, { method: 'GET' });
+  const r = st.data.error ? { ok: false, data: st.data } : await panggilFal(ambil, env, kerja.r, { method: 'GET' });
   const hasil = r.ok ? urlHasil(r.data) : null;
-  if (hasil) {
-    await simpan.taruh(kunci, { ...kerja, hasil, selesai: Date.now() }, 8 * HARI);
-    return { status: 'selesai', hasil, jenis: kerja.jenis };
-  }
-  console.error('hasil gagal', kerja.model, r.status, r.data);
-  const pesan = pesanGagalFal(r.data);
-  // fal tidak menagih pekerjaan gagal, jadi jatahnya dikembalikan.
-  await simpan.kurangi(kerja.jatah);
-  await simpan.taruh(kunci, { ...kerja, gagal: pesan, selesai: Date.now() }, 8 * HARI);
-  return { status: 'gagal', pesan, jenis: kerja.jenis };
+  if (hasil) return { status: 'selesai', hasil, jenis };
+
+  console.error('hasil gagal', kerja.i, r.status, r.data);
+  // fal tidak menagih pekerjaan gagal, jadi jatahnya dikembalikan (sekali saja per pekerjaan).
+  if (simpan && (await simpan.sekali(`kl:kembali:${kerja.i}`, 8 * HARI))) await simpan.kurangi(kerja.k);
+  return { status: 'gagal', pesan: pesanGagalFal(r.data), jenis };
 }
 
 const AKSI = {

@@ -60,12 +60,18 @@ export const ambilInfo = () => panggil<InfoStudio>('info');
 
 export const ambilStatus = (id: string) => panggil<Status>(`status?id=${encodeURIComponent(id)}`);
 
-export const mulaiKerja = (badan: { jenis: Jenis; berkas: string; ekspresi?: string; baju?: string; setuju: boolean }) =>
+export const mulaiKerja = (badan: { jenis: Jenis; berkas: string; tiket: string; ekspresi?: string; baju?: string; setuju: boolean }) =>
   panggil<{ id: string; perkiraanDetik: number }>('kirim', kirimJson(badan));
 
+export interface Unggahan {
+  fileUrl: string;
+  /** Bukti dari server bahwa berkas ini diunggah lewat Studio (berlaku 1 hari). */
+  tiket: string;
+}
+
 /** Minta alamat unggah lalu kirim berkas langsung ke penyimpanan AI (dengan kemajuan). */
-export async function unggahBerkas(jenis: Jenis, blob: Blob, onKemajuan: (r: number) => void): Promise<string> {
-  const { uploadUrl, fileUrl } = await panggil<{ uploadUrl: string; fileUrl: string }>(
+export async function unggahBerkas(jenis: Jenis, blob: Blob, onKemajuan: (r: number) => void): Promise<Unggahan> {
+  const { uploadUrl, fileUrl, tiket } = await panggil<{ uploadUrl: string; fileUrl: string; tiket: string }>(
     'unggah',
     kirimJson({ jenis, tipe: blob.type, ukuran: blob.size }),
   );
@@ -79,5 +85,5 @@ export async function unggahBerkas(jenis: Jenis, blob: Blob, onKemajuan: (r: num
     xhr.onerror = () => gagal(new GalatStudio('Unggah terputus. Periksa internetmu lalu coba lagi.'));
     xhr.send(blob);
   });
-  return fileUrl;
+  return { fileUrl, tiket };
 }
