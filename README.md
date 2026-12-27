@@ -68,5 +68,10 @@ Chrome/Edge/Firefox/Safari terbaru dengan **WebGL2** dan **WebAssembly**. Browse
 - [Mediabunny](https://mediabunny.dev) — memotong & menyusun video di browser (MPL-2.0).
 - Studio AI memakai layanan [fal.ai](https://fal.ai) (Nano Banana / Lucy Edit).
 - Font Baloo 2 (Google Fonts, SIL Open Font License).
+- [ONNX Runtime Web](https://onnxruntime.ai) — menjalankan AI Nyata di browser (MIT).
+- **AI Nyata** adalah model kecil buatan sendiri yang belajar dari contoh hasil
+  [LivePortrait](https://github.com/KlingTeam/LivePortrait) (KlingTeam, MIT) atas foto
+  [FairFace](https://github.com/joojs/fairface) (CC BY 4.0). Pemotong wajah LivePortrait memakai InsightFace
+  (khusus nonkomersial) hanya saat membuat data latih; model InsightFace tidak disertakan di Kamera Lebay.
 
 Efek, motif, kostum, dan ikon dibuat khusus untuk Kamera Lebay.
