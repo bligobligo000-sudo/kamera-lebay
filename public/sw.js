@@ -15,7 +15,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (!/\/(models|mediapipe)\//.test(url.pathname)) return;
+  // ort-wasm-*.wasm (mesin AI Nyata) bernama hash dari Vite, jadi aman disimpan selamanya.
+  if (!/\/(models|mediapipe)\/|\/ort-wasm-[^/]+\.wasm$/.test(url.pathname)) return;
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const ada = await cache.match(e.request);

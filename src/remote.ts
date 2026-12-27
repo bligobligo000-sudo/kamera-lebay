@@ -47,6 +47,13 @@ function isi(wadah: HTMLElement, daftar: Tombol[]) {
 
 const kelompok: [HTMLElement, Tombol[]][] = [
   [
+    $('#r-ai'),
+    isi($('#r-ai'), [
+      { kunci: 'ai-hidup', ikon: '✨', nama: 'AI Nyata (A)', perintah: { aksi: 'ai', hidup: true }, aktif: (k) => k.ai },
+      { kunci: 'ai-mati', ikon: '🎭', nama: 'Efek kartun', perintah: { aksi: 'ai', hidup: false }, aktif: (k) => !k.ai },
+    ]),
+  ],
+  [
     $('#r-ekspresi'),
     isi(
       $('#r-ekspresi'),

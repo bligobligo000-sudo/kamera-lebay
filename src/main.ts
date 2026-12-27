@@ -18,6 +18,7 @@ import {
 import { Pengolah, type DataRona } from './renderer';
 import { Perekam, bagikanBlob, bisaBagikan, bisaMerekam, ekstensiDari, namaBerkas, unduhBlob } from './rekam';
 import { LATAR, URUTAN_LATAR, bukaSaluran, type Keadaan, type Latar, type Perintah } from './siaran';
+import { MuridAI, PETA_AI, UKURAN_AI, selaraskan, type Selaras } from './murid';
 
 const $ = <E extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as E;
 
@@ -43,6 +44,8 @@ const S = {
   mic: false,
   siaran: false,
   latar: 'asli' as Latar,
+  /** AI Nyata: ekspresi realistis oleh AI kecil di perangkat (bukan tarik-dorong kartun). */
+  aiNyata: false,
 };
 if (!KUALITAS[S.kualitas]) S.kualitas = 'normal';
 
@@ -118,6 +121,10 @@ let badanTerakhir = 0;
 let rataLBaju = 0.45;
 let rataLRambut = 0.3;
 let bingkaiMotif: [number, number, number, number] | null = null;
+let murid: MuridAI | null = null;
+let janjiMurid: Promise<MuridAI> | null = null;
+let aiSibuk = false;
+let aiAdaHasil = false;
 
 const tanpaWasm = typeof WebAssembly === 'undefined';
 const janjiWajah = tanpaWasm
@@ -304,7 +311,7 @@ let sudahTurunOtomatis = false;
 let tanpaWajahSejak = 0;
 /** `?debug` di alamat: angka diagnosa untuk uji otomatis (window.__kameraLebay). */
 const modeDebug = new URLSearchParams(location.search).has('debug');
-const dbg = { fps: 0, wajah: 0, badan: false, pemisah: false, rataLBaju: 0, kanvas: '', bingkai: 0, deteksi: 0 };
+const dbg = { fps: 0, wajah: 0, badan: false, pemisah: false, rataLBaju: 0, kanvas: '', bingkai: 0, deteksi: 0, aiMs: 0, aiPerangkat: '', aiJalan: 0 };
 if (modeDebug) (window as unknown as Record<string, unknown>).__kameraLebay = dbg;
 
 function ukurKerja(v: HTMLVideoElement) {
@@ -482,6 +489,7 @@ function langkah(sekarang: number) {
 
   // 3) Ekspresi: kumpulkan dorongan piksel, efek, rona, getaran.
   const presetAktif = campur.langkah(dt);
+  const aiHidup = S.aiNyata && !!murid;
   const dorongan: Dorongan[] = [];
   const rona: DataRona[] = [];
   const efekPerWajah: Map<EfekId, number>[] = [];
@@ -491,7 +499,7 @@ function langkah(sekarang: number) {
     let ronaTerkuat: { r: Rona; k: number } | null = null;
     for (const [p, bobot] of presetAktif) {
       if (p.id === 'normal') continue;
-      dorongan.push(...doronganPreset(p, bobot, j, S.kekuatan, waktu));
+      if (!(aiHidup && PETA_AI[p.id])) dorongan.push(...doronganPreset(p, bobot, j, S.kekuatan, waktu));
       const info = p.otomatis ? efekOtomatis(j) : { efek: p.efek, rona: p.rona, getar: p.getar ?? 0 };
       for (const e of info.efek) efek.set(e, Math.max(efek.get(e) ?? 0, bobot));
       if (info.rona && (!ronaTerkuat || info.rona.kuat * bobot > ronaTerkuat.k)) ronaTerkuat = { r: info.rona, k: info.rona.kuat * bobot };
@@ -539,6 +547,30 @@ function langkah(sekarang: number) {
     pengolah.aturKostum(kanvasKostum);
   }
 
+  // 6) AI Nyata (wajah utama): AI jalan bergiliran di latar; hasil terakhir ditempel mengikuti posisi wajah sekarang.
+  let selarasAI: Selaras | null = null;
+  if (aiHidup && utama) {
+    const titikVideo = cermin ? utama.titik.map((t) => ({ x: W - t.x, y: t.y })) : utama.titik;
+    const sel = selaraskan(titikVideo);
+    const bobot = murid!.bobotDari(presetAktif.map(([p, b]) => [p.id, b]), S.kekuatan);
+    const adaBobot = bobot.some((b) => b > 0.01);
+    if (adaBobot && !aiSibuk) {
+      aiSibuk = true;
+      murid!
+        .jalankan(kanvasBingkai, sel, bobot)
+        .then((h) => {
+          if (!pengolah) return;
+          pengolah.aturAI(h.gerak, h.warna, UKURAN_AI);
+          aiAdaHasil = true;
+          dbg.aiJalan++;
+        })
+        .catch((e) => console.warn('AI Nyata gagal:', e))
+        .finally(() => (aiSibuk = false));
+    }
+    if (adaBobot && aiAdaHasil) selarasAI = sel;
+    if (!adaBobot) aiAdaHasil = false;
+  }
+
   const mau = S.baju.jenis;
   pengolah.gambar(kanvasBingkai, {
     cermin,
@@ -556,6 +588,7 @@ function langkah(sekarang: number) {
     adaKostum: adaKostumDalam,
     klipKostum: 1,
     latar: LATAR[S.latar].warna,
+    ai: selarasAI,
   });
 
   // 6) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + efek + tanda air.
@@ -588,6 +621,8 @@ function langkah(sekarang: number) {
       rataLBaju: Math.round(rataLBaju * 100) / 100,
       kanvas: `${W}x${H}`,
       bingkai: dbg.bingkai + 1,
+      aiMs: murid ? Math.round(murid.ms) : 0,
+      aiPerangkat: murid?.perangkat ?? '',
     });
   }
 }
@@ -880,6 +915,50 @@ document.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((tombol) =>
   }),
 );
 
+// ---------- AI Nyata ----------
+
+function perbaruiTombolAI() {
+  const b = $<HTMLButtonElement>('#btn-ai-nyata');
+  b.setAttribute('aria-pressed', String(S.aiNyata));
+  b.querySelector('b')!.textContent = S.aiNyata ? 'Hidup' : 'Mati';
+}
+
+async function aturAINyata(hidup: boolean) {
+  if (!hidup) {
+    S.aiNyata = false;
+    tulisSimpanan('ai-nyata', '0');
+    perbaruiTombolAI();
+    laporKeadaan();
+    return;
+  }
+  if (!murid) {
+    if (tanpaWasm) return toast('AI Nyata butuh WebAssembly, tapi browser ini memblokirnya.');
+    const memuat = $('#memuat');
+    memuat.hidden = false;
+    janjiMurid ??= MuridAI.muat((p, pesan) => {
+      $('#memuat-teks').textContent = `${pesan} ${Math.round(p * 100)}%`;
+      $('#memuat-bilah').style.width = `${Math.round(p * 100)}%`;
+    });
+    try {
+      murid = await janjiMurid;
+    } catch (e) {
+      console.error(e);
+      janjiMurid = null;
+      memuat.hidden = true;
+      return toast('AI Nyata gagal dimuat. Periksa koneksi lalu coba lagi.', 4000);
+    }
+    memuat.hidden = true;
+    toast(murid.perangkat === 'GPU' ? 'AI Nyata siap ✨ (kartu grafis)' : 'AI Nyata siap ✨ (mode CPU — agak lambat)', 3200);
+  }
+  S.aiNyata = true;
+  tulisSimpanan('ai-nyata', '1');
+  perbaruiTombolAI();
+  laporKeadaan();
+}
+
+$('#btn-ai-nyata').addEventListener('click', () => void aturAINyata(!S.aiNyata));
+perbaruiTombolAI();
+
 const penggeser = $<HTMLInputElement>('#kekuatan');
 penggeser.addEventListener('input', () => {
   S.kekuatan = Number(penggeser.value);
@@ -1020,6 +1099,7 @@ function laporKeadaan() {
     rambut: S.rambut.id,
     latar: S.latar,
     siaran: S.siaran,
+    ai: S.aiNyata,
   };
   saluran.postMessage(keadaan);
 }
@@ -1050,6 +1130,9 @@ function terapkanPerintah(p: Perintah) {
     case 'latar':
       if (LATAR[p.nilai]) aturLatar(p.nilai);
       return;
+    case 'ai':
+      void aturAINyata(p.hidup);
+      return;
     case 'tanya':
       break;
   }
@@ -1060,7 +1143,7 @@ saluran?.addEventListener('message', (e: MessageEvent<Perintah | Keadaan>) => {
   if (e.data && e.data.aksi !== 'keadaan') terapkanPerintah(e.data);
 });
 
-// Pintasan keyboard: 0–9 ekspresi, ←/→ ganti ekspresi, G layar hijau, S siaran, F layar penuh, H bantuan.
+// Pintasan keyboard: 0–9 ekspresi, ←/→ ganti ekspresi, A AI Nyata, G layar hijau, S siaran, F layar penuh, H bantuan.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const target = e.target as HTMLElement;
@@ -1082,6 +1165,7 @@ document.addEventListener('keydown', (e) => {
     else void masukSiaran();
   } else if (k === 'f') layarPenuh();
   else if (k === 'h' && S.siaran) $('#bantuan-siaran').hidden = !$('#bantuan-siaran').hidden;
+  else if (k === 'a') void aturAINyata(!S.aiNyata);
   else if (k === 'escape' && S.siaran && !document.fullscreenElement) keluarSiaran();
   else return;
   e.preventDefault();

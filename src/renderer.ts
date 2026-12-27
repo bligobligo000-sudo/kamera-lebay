@@ -1,6 +1,7 @@
 // Pengolah gambar WebGL2: tarik-dorong piksel wajah, ganti warna/motif baju & rambut, kostum, rona wajah.
 import type { Dorongan } from './ekspresi';
 import type { RGB } from './baju';
+import type { Selaras } from './murid';
 
 export const MAKS_TITIK = 64;
 export const MAKS_RONA = 4;
@@ -23,6 +24,12 @@ out vec4 hasil;
 uniform sampler2D uVideo;
 uniform sampler2D uMasker;   // r = baju, g = rambut, b = latar belakang
 uniform sampler2D uKostum;
+uniform sampler2D uAIGerak;       // AI Nyata: rg = aliran (satuan potongan), b = alfa warna baru
+uniform sampler2D uAIWarna;       // AI Nyata: rgb = warna baru (gigi, rongga mulut, kerutan)
+uniform bool uAI;
+uniform vec2 uAIc;                // potongan wajah baku (piksel video): pusat
+uniform vec2 uAIx;                // sumbu setengah sisi ke kanan potongan
+uniform vec2 uAIy;                // sumbu setengah sisi ke bawah potongan
 uniform vec2 uRes;
 uniform bool uCermin;
 uniform float uWaktu;
@@ -209,6 +216,22 @@ void main() {
   if (uCermin) uv.x = 1.0 - uv.x;
   uv = clamp(uv, vec2(0.0), vec2(1.0));
   vec3 c = texture(uVideo, uv).rgb;
+
+  // 1b) AI Nyata: ambil piksel sesuai aliran AI di potongan wajah, campur warna baru, tepi dihaluskan.
+  if (uAI) {
+    vec2 d = uv * uRes - uAIc;
+    float det = uAIx.x * uAIy.y - uAIy.x * uAIx.y;
+    vec2 ab = vec2(d.x * uAIy.y - d.y * uAIy.x, uAIx.x * d.y - uAIx.y * d.x) / det;
+    vec2 q = ab * 0.5 + 0.5;
+    float tepi = min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y));
+    if (tepi > 0.0) {
+      vec4 g = texture(uAIGerak, q);
+      vec2 ab2 = ab + g.xy;
+      vec2 uv2 = clamp((uAIc + uAIx * ab2.x + uAIy * ab2.y) / uRes, vec2(0.0), vec2(1.0));
+      vec3 ai = mix(texture(uVideo, uv2).rgb, texture(uAIWarna, q).rgb, clamp(g.z, 0.0, 1.0));
+      c = mix(c, ai, smoothstep(0.0, 0.06, tepi));
+    }
+  }
   float L = dot(c, vec3(0.299, 0.587, 0.114));
 
   vec3 m = uAdaMasker ? texture(uMasker, uv).rgb : vec3(0.0);
@@ -302,6 +325,8 @@ export interface DataRender {
   klipKostum: number;
   /** Warna latar polos (Mode Siaran) atau null bila latar asli. */
   latar?: [number, number, number] | null;
+  /** AI Nyata: potongan wajah baku saat ini (piksel video), atau null bila mati. */
+  ai?: Selaras | null;
 }
 
 export class Pengolah {
@@ -312,6 +337,8 @@ export class Pengolah {
   private texVideo: WebGLTexture;
   private texMasker: WebGLTexture;
   private texKostum: WebGLTexture;
+  private texAIGerak: WebGLTexture;
+  private texAIWarna: WebGLTexture;
   private adaMasker = false;
   private bufTitik = new Float32Array(MAKS_TITIK * 4);
   private bufRS = new Float32Array(MAKS_TITIK * 2);
@@ -329,17 +356,25 @@ export class Pengolah {
     this.texVideo = this.buatTekstur();
     this.texMasker = this.buatTekstur();
     this.texKostum = this.buatTekstur();
+    this.texAIGerak = this.buatTekstur();
+    this.texAIWarna = this.buatTekstur();
     gl.useProgram(this.program);
     const nama = [
       'uVideo', 'uMasker', 'uKostum', 'uRes', 'uCermin', 'uWaktu', 'uJumlahTitik', 'uTitik', 'uRS',
       'uAdaMasker', 'uModeBaju', 'uWarnaBaju', 'uMotif', 'uRataLBaju', 'uBingkaiMotif',
       'uModeRambut', 'uWarnaRambut', 'uRataLRambut', 'uAdaKostum', 'uKlipKostum', 'uLatar', 'uWarnaLatar',
-      'uJumlahRona', 'uRonaGeo', 'uRonaWarna', 'uRonaSudut',
+      'uJumlahRona', 'uRonaGeo', 'uRonaWarna', 'uRonaSudut', 'uAIGerak', 'uAIWarna', 'uAI', 'uAIc', 'uAIx', 'uAIy',
     ];
     for (const n of nama) this.lok[n] = gl.getUniformLocation(this.program, n);
     gl.uniform1i(this.lok.uVideo, 0);
     gl.uniform1i(this.lok.uMasker, 1);
     gl.uniform1i(this.lok.uKostum, 2);
+    gl.uniform1i(this.lok.uAIGerak, 3);
+    gl.uniform1i(this.lok.uAIWarna, 4);
+    for (const t of [this.texAIGerak, this.texAIWarna]) {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 1, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array(4));
+    }
     // Tekstur kosong 1x1 supaya sampler selalu valid.
     gl.bindTexture(gl.TEXTURE_2D, this.texKostum);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -409,6 +444,18 @@ export class Pengolah {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sumber);
   }
 
+  /** Keluaran AI Nyata terbaru (RGBA float, ukuran x ukuran, baris atas dulu). */
+  aturAI(gerak: Float32Array, warna: Float32Array, ukuran: number) {
+    const gl = this.gl;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.texAIGerak);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, ukuran, ukuran, 0, gl.RGBA, gl.FLOAT, gerak);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.texAIWarna);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, ukuran, ukuran, 0, gl.RGBA, gl.FLOAT, warna);
+  }
+
   gambar(video: TexImageSource, d: DataRender) {
     const gl = this.gl;
     const { width: W, height: H } = this.kanvas;
@@ -423,8 +470,18 @@ export class Pengolah {
     gl.bindTexture(gl.TEXTURE_2D, this.texMasker);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.texKostum);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.texAIGerak);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.texAIWarna);
 
     const L = this.lok;
+    gl.uniform1i(L.uAI, d.ai ? 1 : 0);
+    if (d.ai) {
+      gl.uniform2f(L.uAIc, d.ai.c.x, d.ai.c.y);
+      gl.uniform2f(L.uAIx, d.ai.x.x, d.ai.x.y);
+      gl.uniform2f(L.uAIy, d.ai.y.x, d.ai.y.y);
+    }
     gl.uniform2f(L.uRes, W, H);
     gl.uniform1i(L.uCermin, d.cermin ? 1 : 0);
     gl.uniform1f(L.uWaktu, d.waktu % 1000);

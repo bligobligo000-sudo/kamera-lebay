@@ -18,6 +18,7 @@ export type Perintah =
   | { aksi: 'baju'; jenis: 'asli' | 'warna' | 'motif' | 'kostum'; nilai?: string }
   | { aksi: 'rambut'; id: string }
   | { aksi: 'latar'; nilai: Latar }
+  | { aksi: 'ai'; hidup: boolean }
   | { aksi: 'tanya' };
 
 /** Laporan keadaan dari jendela siaran supaya tombol di Remote ikut menyala. */
@@ -29,6 +30,8 @@ export interface Keadaan {
   rambut: string;
   latar: Latar;
   siaran: boolean;
+  /** AI Nyata menyala (ekspresi realistis). */
+  ai: boolean;
 }
 
 export const NAMA_SALURAN = 'kamera-lebay-siaran';
