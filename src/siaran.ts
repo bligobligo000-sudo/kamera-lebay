@@ -73,6 +73,8 @@ export type Perintah =
   | { aksi: 'kejutan'; id: string; teks?: string }
   | { aksi: 'suasana'; id: string }
   | { aksi: 'gerak'; id: string }
+  /** Pindah ke kamera / capture card / kamera virtual lain (deviceId dari daftar `kamera`). */
+  | { aksi: 'kamera'; id: string }
   | { aksi: 'tanya' };
 
 /** Laporan keadaan dari jendela siaran supaya tombol di Remote ikut menyala. */
@@ -94,6 +96,10 @@ export interface Keadaan {
   suasana: string[];
   gerak: string[];
   ucapan: string;
+  /** Sumber video: 'kamera' | 'layar' | 'berkas' | 'url' | '' (belum ada). */
+  sumber: string;
+  kamera: { id: string; nama: string; ikon: string }[];
+  kameraAktif: string;
 }
 
 export const NAMA_SALURAN = 'kamera-lebay-siaran';

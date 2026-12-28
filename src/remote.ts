@@ -188,6 +188,30 @@ const kelompok: [HTMLElement, Tombol[]][] = [
   ],
 ];
 
+/** Daftar kamera berubah-ubah (alat dicolok/dilepas): dibangun ulang dari laporan jendela siaran. */
+let kunciKamera = '';
+function tampilkanKamera(k: Keadaan) {
+  const wadah = $('#r-kamera');
+  const daftar = k.kamera ?? [];
+  const kunci = JSON.stringify(daftar);
+  if (kunci !== kunciKamera) {
+    kunciKamera = kunci;
+    if (!daftar.length) {
+      const p = document.createElement('p');
+      p.className = 'kecil';
+      p.textContent = 'Belum ada kamera yang terbaca. Mulai kamera di jendela Kamera Lebay dulu.';
+      wadah.replaceChildren(p);
+    } else
+      isi(
+        wadah,
+        daftar.map((a) => ({ kunci: a.id, ikon: a.ikon, nama: a.nama, perintah: { aksi: 'kamera', id: a.id }, aktif: () => false })),
+      );
+  }
+  wadah.querySelectorAll<HTMLButtonElement>('.chip-pilihan').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.kunci === k.kameraAktif));
+  });
+}
+
 function tampilkanKeadaan() {
   const tersambung = keadaan && Date.now() - terakhirDengar < 4000;
   const status = $('#status');
@@ -200,6 +224,7 @@ function tampilkanKeadaan() {
       b.setAttribute('aria-pressed', String(daftar[i].aktif(keadaan!)));
     });
   }
+  tampilkanKamera(keadaan);
   $<HTMLInputElement>('#r-ucapan').placeholder = keadaan.ucapan || 'Terima kasih!';
   const r = $<HTMLInputElement>('#r-kekuatan');
   if (document.activeElement !== r) r.value = String(keadaan.kekuatan);

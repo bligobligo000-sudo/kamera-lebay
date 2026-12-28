@@ -22,11 +22,11 @@
   <body>
     <div id="app">
       <header class="atas">
-        <div class="logo" aria-label="Kamera Lebay"><span class="logo-ikon">😜</span>Kamera<b>Lebay</b></div>
+        <div class="logo" aria-label="Kamera Lebay"><span class="logo-ikon">😜</span><span class="logo-teks">Kamera<b>Lebay</b></span></div>
         <div class="aksi-atas">
           <button id="btn-kualitas" class="pil" type="button" title="Kualitas gambar">Normal</button>
-          <button id="btn-ganti-kamera" class="ikon-btn" type="button" title="Ganti kamera depan/belakang" aria-label="Ganti kamera" hidden>🔄</button>
-          <button id="btn-sumber" class="ikon-btn" type="button" title="Pakai video dari galeri" aria-label="Pakai video dari galeri">🎞️</button>
+          <button id="btn-ganti-kamera" class="ikon-btn" type="button" title="Ganti ke kamera berikutnya (tombol C)" aria-label="Ganti kamera" hidden>🔄</button>
+          <button id="btn-sumber" class="ikon-btn" type="button" title="Sumber video: kamera, capture card, kamera virtual, HP, layar, file, alamat video" aria-label="Sumber video">🎥</button>
           <button id="btn-output" class="pil pil-output" type="button" title="Output video untuk TikTok LIVE Studio / OBS / vMix / Resolume">📺 Output</button>
           <button id="btn-info" class="ikon-btn" type="button" title="Cara pakai & privasi" aria-label="Info">❔</button>
         </div>
@@ -162,7 +162,7 @@
         <h1>Bikin mukamu <em>lebay</em>!</h1>
         <p class="tagline">Ekspresi lebay, mode cantik, riasan, stiker, filter, latar virtual, dan kejutan ala siaran langsung. Langsung di kamera.</p>
         <button id="btn-mulai" class="tombol-utama" type="button">▶ Mulai Kamera</button>
-        <button id="btn-mulai-berkas" class="tombol-kedua" type="button">🎞️ Pakai video dari galeri</button>
+        <button id="btn-mulai-berkas" class="tombol-kedua" type="button">🎥 Sumber lain: capture card, layar, file…</button>
         <a class="tautan-studio" href="studio.html">✨ <b>Baru: Studio AI</b> — ekspresi & baju jadi terlihat nyata</a>
         <div class="status-ai"><div class="bilah kecil"><i id="sambutan-bilah"></i></div><span id="sambutan-status">Menyiapkan AI…</span></div>
         <p id="sambutan-galat" class="galat" hidden></p>
@@ -195,7 +195,7 @@
           <li><b>Latar</b>: buram, latar buatan, foto sendiri, atau layar hijau.</li>
           <li><b>Baju</b>: ganti warna, motif (loreng, batik, jersey…), atau pakai kostum. Tampakkan badan sampai dada.</li>
           <li>Tekan <b>tombol merah</b> untuk merekam, <b>📸</b> untuk foto. Nyalakan <b>🎤</b> bila ingin ada suara.</li>
-          <li><b>🎞️</b> memakai video dari galeri: efek ditempel lalu bisa direkam ulang.</li>
+          <li><b>🎥 Sumber</b> (kanan atas): pilih dari mana gambar masuk — webcam, <b>capture card HDMI</b>, <b>kamera virtual</b> (OBS, NDI), <b>HP sebagai webcam</b>, <b>tangkap layar/jendela/tab</b>, <b>file video</b>, atau <b>alamat video</b>. Bisa dicerminkan & diputar untuk kamera tegak.</li>
         </ol>
         <h2>Tips hasil bagus</h2>
         <ul>
@@ -212,14 +212,14 @@
           <li>Di TikTok LIVE Studio / OBS: tambah sumber <b>Window Capture</b> → pilih jendela <b>“Output — Kamera Lebay”</b>. Untuk vMix/Resolume: nyalakan <b>OBS Virtual Camera</b>, NDI, atau Spout lalu pilih di vMix/Resolume.</li>
           <li>Ganti ekspresi dengan tombol angka <kbd>0</kbd>–<kbd>9</kbd>, atau buka <b>🎛️ Remote</b> di jendela lain supaya bisa diklik tanpa mengganggu tampilan.</li>
           <li>Saat ada yang memberi hadiah, tekan <kbd>Q</kbd>–<kbd>P</kbd> untuk kejutan (ketik nama di <b>Ucapan</b> dulu untuk ucapan terima kasih), <kbd>X</kbd> menghentikan semua kejutan.</li>
-          <li><kbd>[</kbd> <kbd>]</kbd> ganti filter, <kbd>B</kbd> Mode Cantik hidup/mati.</li>
+          <li><kbd>[</kbd> <kbd>]</kbd> ganti filter, <kbd>B</kbd> Mode Cantik hidup/mati, <kbd>C</kbd> ganti kamera / capture card berikutnya.</li>
         </ol>
         <p class="kecil">Tips: jendela tanpa bilah alamat — buat pintasan Chrome dengan <code>--app=https://bligobligo000-sudo.github.io/kamera-lebay/?siaran</code>.</p>
         <h2>Mau hasil yang terlihat nyata?</h2>
         <p>Coba <a href="studio.html">✨ Studio AI</a>: pilih foto/video, lalu AI di server mengubah ekspresi atau baju seolah-olah asli (perlu menunggu ±20 detik untuk foto, ±2–3 menit untuk video).</p>
         <h2>Aturan main</h2>
         <p>Kamera Lebay untuk hiburan. Jangan memakai hasilnya untuk menipu, menghina, mempermalukan, atau melecehkan orang lain. Setiap hasil diberi tanda “AI”.</p>
-        <p class="kecil">Teknologi: MediaPipe (Google, lisensi Apache 2.0). Efek, stiker, kejutan, latar, motif, dan kostum dibuat khusus untuk Kamera Lebay.</p>
+        <p class="kecil">Teknologi: MediaPipe (Google, lisensi Apache 2.0), hls.js (Apache 2.0). Efek, stiker, kejutan, latar, motif, dan kostum dibuat khusus untuk Kamera Lebay.</p>
         <div class="dialog-tombol"><button class="tombol-utama" type="button" data-tutup>Siap, ayo!</button></div>
       </div>
     </dialog>
@@ -248,6 +248,40 @@
           <li>vMix / Resolume / Zoom: di OBS nyalakan <b>Start Virtual Camera</b> (atau NDI / Spout), lalu pilih kamera itu di aplikasinya.</li>
         </ol>
         <p class="kecil">Ukuran video mengikuti tombol kualitas di atas: Hemat 640×480, Normal 1280×720, Tajam 1920×1080. Jangan perkecil (minimize) atau tutupi penuh jendela Output — browser berhenti menggambar jendela yang tidak terlihat. Taruh di layar kedua, atau biarkan sebagian tetap terlihat.</p>
+        <div class="dialog-tombol"><button class="tombol-teks" type="button" data-tutup>Tutup</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="dlg-sumber" class="dialog">
+      <div class="dialog-isi teks">
+        <h2>🎥 Sumber Video</h2>
+        <p>Pilih dari mana gambar masuk. Semua efek tetap jalan untuk sumber apa pun.</p>
+        <p id="sumber-aktif" class="sumber-aktif">Sedang dipakai: belum ada — pilih di bawah.</p>
+        <h3>📷 Kamera & alat capture</h3>
+        <div id="daftar-alat" class="daftar-alat"></div>
+        <button id="btn-izin-alat" class="tombol-kedua lebar" type="button" hidden>🔓 Izinkan kamera untuk melihat daftar</button>
+        <p class="kecil">Muncul di sini setelah dicolokkan / dinyalakan, daftar diperbarui sendiri: <b>capture card HDMI</b> (Elgato Cam Link, AVerMedia, ezcap…) untuk kamera DSLR/mirrorless, <b>kamera virtual</b> (OBS Virtual Camera, NDI Virtual Input), dan <b>HP sebagai webcam</b> (DroidCam, Iriun, Camo, atau Tautan Ponsel di Windows 11). Kabel lepas? Begitu dicolokkan lagi, kamera tersambung sendiri.</p>
+        <h3>Sumber lain</h3>
+        <div class="pilihan-output">
+          <button id="sumber-layar" class="tombol-kedua" type="button">🖥️ Tangkap Layar / Jendela / Tab</button>
+          <p id="catatan-layar" class="kecil"></p>
+          <button id="sumber-berkas" class="tombol-kedua" type="button">🎞️ File video dari galeri</button>
+          <p class="kecil">Efek ditempel lalu bisa direkam ulang. Ketuk video untuk jeda/putar.</p>
+          <form id="form-url" class="baris-url">
+            <input id="sumber-url" type="url" inputmode="url" placeholder="https://…/video.mp4 atau .m3u8" aria-label="Alamat video" />
+            <button class="tombol-kedua" type="submit">🔗 Putar</button>
+          </form>
+          <p class="kecil">Alamat video langsung (MP4, WebM, atau siaran HLS .m3u8) dari server yang mengizinkan. Tautan halaman YouTube/TikTok tidak bisa — buka videonya di tab lain lalu pakai Tangkap Layar.</p>
+        </div>
+        <div id="atur-gambar" hidden>
+          <h3>Pengaturan gambar</h3>
+          <div class="baris-atur">
+            <button id="atur-cermin" class="tombol-kedua" type="button" aria-pressed="false">↔️ Cermin</button>
+            <button id="atur-putar" class="tombol-kedua" type="button">🔃 Putar: 0°</button>
+          </div>
+          <p class="kecil">Cermin membalik kiri-kanan seperti kaca. Putar untuk kamera yang dipasang tegak (siaran 9:16) atau terbalik. Diingat untuk tiap kamera.</p>
+        </div>
+        <p class="kecil">Jangan memilih <b>OBS Virtual Camera</b> bila OBS juga menangkap jendela Kamera Lebay, supaya gambar tidak berulang tanpa ujung.</p>
         <div class="dialog-tombol"><button class="tombol-teks" type="button" data-tutup>Tutup</button></div>
       </div>
     </dialog>

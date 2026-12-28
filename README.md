@@ -27,7 +27,7 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 | Latar | buram lembut/kuat, 9 latar buatan (studio, senja, kamar pink, kota malam, galaksi, panggung, langit, neon retro, mewah), foto sendiri, layar hijau/biru/hitam |
 | Baju | 10 warna + pilih sendiri, 13 motif (lipatan kain asli tetap terlihat, motif ikut bergerak), 6 kostum mengikuti badan |
 | Rambut | 7 warna + pelangi |
-| Sumber | kamera depan/belakang, atau video dari galeri |
+| Sumber Video | tombol **🎥**: pilih kamera mana pun — webcam, capture card HDMI (Cam Link, AVerMedia…), kamera virtual (OBS Virtual Camera, NDI), HP sebagai webcam (DroidCam, Iriun, Camo, Tautan Ponsel) — daftar diperbarui sendiri saat alat dicolok/dilepas, kabel lepas tersambung lagi otomatis; tangkap layar/jendela/tab; file video; alamat video MP4/WebM/HLS `.m3u8` (perlu CORS). Cermin & putar 90° per sumber (kamera tegak), tombol <kbd>C</kbd> & Remote untuk ganti kamera |
 | Hasil | rekam video (dengan/tanpa suara), foto, simpan, bagikan |
 
 ## Cara kerja singkat
@@ -83,6 +83,7 @@ Chrome/Edge/Firefox/Safari terbaru dengan **WebGL2** dan **WebAssembly**. Browse
 - Studio AI memakai layanan [fal.ai](https://fal.ai) (Nano Banana / Lucy Edit).
 - Font Baloo 2 (Google Fonts, SIL Open Font License).
 - [ONNX Runtime Web](https://onnxruntime.ai) — menjalankan AI Nyata di browser (MIT).
+- [hls.js](https://github.com/video-dev/hls.js) — memutar alamat siaran HLS `.m3u8` di browser selain Safari (Apache 2.0), dimuat hanya bila dipakai.
 - **AI Nyata** adalah model kecil buatan sendiri yang belajar dari contoh hasil
   [LivePortrait](https://github.com/KlingTeam/LivePortrait) (KlingTeam, MIT) atas foto
   [FairFace](https://github.com/joojs/fairface) (CC BY 4.0). Pemotong wajah LivePortrait memakai InsightFace

@@ -36,6 +36,18 @@ import {
 import { FILTER } from './filter';
 import { AKSESORIS, gambarAksesoris } from './aksesoris';
 import { GERAK, KEJUTAN, PanggungKejutan, SUASANA } from './kejutan';
+import {
+  INFO_JENIS,
+  bacaDaftarAlat,
+  bisaTangkapLayar,
+  jenisAlat,
+  lepasHLS,
+  namaPermukaan,
+  periksaAlamat,
+  putarAlamat,
+  type AlatVideo,
+  type JenisSumber,
+} from './sumber';
 
 const $ = <E extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as E;
 
@@ -50,9 +62,15 @@ const KUALITAS: Record<Kualitas, { label: string; w: number; h: number; segTiap:
 const URUTAN_KUALITAS: Kualitas[] = ['hemat', 'normal', 'tajam'];
 
 type JenisBaju = 'asli' | 'warna' | 'motif' | 'kostum';
+type Putar = 0 | 90 | 180 | 270;
 const S = {
-  sumber: null as null | 'kamera' | 'berkas',
+  sumber: null as null | JenisSumber,
   hadap: 'user' as 'user' | 'environment',
+  /** Kamera / capture card yang dipilih sendiri (deviceId); kosong = kamera bawaan. Diingat di perangkat. */
+  kameraId: bacaSimpanan('kamera-id', ''),
+  /** Gambar dicerminkan (kamera depan/webcam) & diputar (kamera dipasang tegak). Diingat per sumber. */
+  cermin: false,
+  putar: 0 as Putar,
   kualitas: bacaSimpanan('kualitas', 'normal') as Kualitas,
   kekuatan: 1,
   baju: { jenis: 'asli' as JenisBaju, warna: '#e2262f', motif: 0, kostum: '' },
@@ -232,34 +250,72 @@ async function pastikanPose() {
 
 // ---------- Sumber video ----------
 
-let aliranKamera: MediaStream | null = null;
+/** Aliran kamera / capture card / kamera virtual / tangkap layar yang sedang dipakai. */
+let aliran: MediaStream | null = null;
+let alatAktif: AlatVideo & { hadap: string } = { id: '', nama: '', jenis: 'webcam', hadap: '' };
+let daftarAlat: AlatVideo[] = [];
+let alatBerlabel = false;
+/** Alat yang terputus (kabel capture card lepas, HP webcam mati…) — disambung lagi otomatis begitu terpasang kembali. */
+let alatPutus = '';
+/** Kamera terakhir sebelum tangkap layar, untuk kembali saat tangkap layar dihentikan. */
+let kameraSebelum: string | null = null;
+let namaSumber = '';
 
-function hentikanKamera() {
-  aliranKamera?.getTracks().forEach((t) => t.stop());
-  aliranKamera = null;
+function hentikanAliran() {
+  const lama = aliran;
+  aliran = null;
+  lama?.getTracks().forEach((t) => {
+    t.onended = null;
+    t.stop();
+  });
   videoKamera.srcObject = null;
 }
 
-async function mulaiKamera() {
+/** Galat sumber: di layar sambutan bila aplikasi belum jalan, selain itu cukup pesan singkat (siaran tidak terganggu). */
+function galatSumber(pesan: string) {
+  if ($('#sambutan').hidden) toast(pesan, 6000);
+  else tampilkanGalat(pesan);
+}
+
+async function bukaKamera(id: string) {
+  const k = KUALITAS[S.kualitas];
+  const pilihan: MediaTrackConstraints = id ? { deviceId: { exact: id } } : { facingMode: S.hadap };
+  const minta = (v: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  try {
+    return await minta({ ...pilihan, width: { ideal: k.w }, height: { ideal: k.h }, frameRate: { ideal: 30, max: 30 } });
+  } catch (e) {
+    const nama = (e as DOMException).name;
+    if (nama === 'NotAllowedError' || nama === 'SecurityError' || (nama === 'NotFoundError' && !id)) throw e;
+    // HP yang tak bisa membuka 2 kamera sekaligus, atau capture card yang menolak ukuran/fps yang diminta:
+    // lepas aliran lama lalu coba lagi tanpa syarat ukuran.
+    hentikanAliran();
+    return await minta(pilihan);
+  }
+}
+
+async function mulaiKamera(id = S.kameraId): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia) {
-    tampilkanGalat(
+    galatSumber(
       window.isSecureContext
         ? 'Browser ini tidak mendukung kamera. Coba Chrome atau Safari terbaru — atau pakai video dari galeri.'
         : 'Kamera hanya bisa dipakai lewat alamat https://. Buka lewat tautan resmi.',
     );
     return false;
   }
-  hentikanKamera();
-  videoBerkas.pause();
-  const k = KUALITAS[S.kualitas];
+  let baru: MediaStream;
   try {
-    aliranKamera = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: S.hadap, width: { ideal: k.w }, height: { ideal: k.h }, frameRate: { ideal: 30, max: 30 } },
-      audio: false,
-    });
+    baru = await bukaKamera(id);
   } catch (e) {
     const nama = (e as DOMException).name;
-    tampilkanGalat(
+    if (id && (nama === 'NotFoundError' || nama === 'OverconstrainedError')) {
+      if (id === S.kameraId) {
+        S.kameraId = '';
+        tulisSimpanan('kamera-id', '');
+      }
+      toast('Kamera yang dipilih tidak ditemukan — memakai kamera bawaan.', 4000);
+      return mulaiKamera('');
+    }
+    galatSumber(
       nama === 'NotAllowedError'
         ? 'Izin kamera ditolak. Ketuk ikon gembok/kamera di bilah alamat → izinkan Kamera, lalu coba lagi.'
         : nama === 'NotFoundError' || nama === 'OverconstrainedError'
@@ -270,19 +326,141 @@ async function mulaiKamera() {
     );
     return false;
   }
-  videoKamera.srcObject = aliranKamera;
-  await videoKamera.play().catch(() => undefined);
-  videoAktif = videoKamera;
-  S.sumber = 'kamera';
-  pelacak.kosongkan();
-  badan = null;
-  perbaruiTombolSumber();
-  navigator.mediaDevices
-    .enumerateDevices()
-    .then((d) => ($('#btn-ganti-kamera').hidden = d.filter((x) => x.kind === 'videoinput').length < 2))
-    .catch(() => undefined);
+  const trek = baru.getVideoTracks()[0];
+  const set = trek.getSettings();
+  const dariNama = jenisAlat(trek.label);
+  if (set.facingMode === 'user' || set.facingMode === 'environment') S.hadap = set.facingMode;
+  alatAktif = {
+    id: set.deviceId ?? '',
+    nama: trek.label || 'Kamera',
+    hadap: set.facingMode ?? '',
+    jenis: dariNama !== 'webcam' ? dariNama : set.facingMode === 'environment' ? 'belakang' : set.facingMode === 'user' ? 'depan' : 'webcam',
+  };
+  alatPutus = '';
+  kameraSebelum = alatAktif.id;
+  namaSumber = alatAktif.nama;
+  await pakaiAliran(baru, 'kamera');
   return true;
 }
+
+/** Kamera dipilih sendiri dari daftar (atau dari Remote): diingat untuk kunjungan berikutnya. */
+async function pilihKamera(id: string) {
+  S.kameraId = id;
+  tulisSimpanan('kamera-id', id);
+  const ok = await mulaiKamera(id);
+  if (!ok) return;
+  setelahSumberSiap();
+  if (alatAktif.jenis === 'virtual' && /obs/i.test(alatAktif.nama))
+    toast('Masukan dari OBS Virtual Camera. Jangan tangkap jendela Kamera Lebay di scene yang sama, supaya gambar tidak berulang.', 6000);
+  else if (!S.siaran) toast(`${INFO_JENIS[alatAktif.jenis].ikon} ${alatAktif.nama}`);
+}
+
+/** Tombol 🔄 / C: HP berganti kamera depan ↔ belakang; komputer berganti ke alat video berikutnya. */
+function kameraBerikutnya() {
+  if (S.sumber !== 'kamera') {
+    void mulaiKamera(kameraSebelum ?? S.kameraId).then((ok) => ok && setelahSumberSiap());
+    return;
+  }
+  if (alatAktif.hadap === 'user' || alatAktif.hadap === 'environment') {
+    S.hadap = S.hadap === 'user' ? 'environment' : 'user';
+    S.kameraId = '';
+    tulisSimpanan('kamera-id', '');
+    void mulaiKamera('');
+    return;
+  }
+  if (daftarAlat.length < 2) return;
+  const i = daftarAlat.findIndex((a) => a.id === alatAktif.id);
+  void pilihKamera(daftarAlat[(i + 1) % daftarAlat.length].id);
+}
+
+/** Tangkap layar / jendela / tab. Harus dipanggil langsung dari klik (syarat browser). */
+async function mulaiLayar() {
+  if (!bisaTangkapLayar()) {
+    toast('Tangkap layar hanya ada di Chrome / Edge / Firefox di komputer.', 4000);
+    return false;
+  }
+  const k = KUALITAS[S.kualitas];
+  let baru: MediaStream;
+  try {
+    baru = await navigator.mediaDevices.getDisplayMedia({
+      video: { width: { ideal: k.w }, height: { ideal: k.h }, frameRate: { ideal: 30, max: 30 } },
+      audio: false,
+      // Jangan tawarkan tab Kamera Lebay sendiri (gambar berulang tanpa ujung).
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'include',
+      monitorTypeSurfaces: 'include',
+    } as DisplayMediaStreamOptions);
+  } catch (e) {
+    toast((e as DOMException).name === 'NotAllowedError' ? 'Tangkap layar dibatalkan.' : 'Tangkap layar gagal dimulai.', 3500);
+    return false;
+  }
+  const trek = baru.getVideoTracks()[0];
+  trek.contentHint = 'motion';
+  namaSumber = namaPermukaan(trek);
+  await pakaiAliran(baru, 'layar');
+  setelahSumberSiap();
+  return true;
+}
+
+async function pakaiAliran(baru: MediaStream, jenis: 'kamera' | 'layar') {
+  if (aliran !== baru) hentikanAliran();
+  lepasHLS();
+  videoBerkas.pause();
+  aliran = baru;
+  const trek = baru.getVideoTracks()[0];
+  trek.onended = () => {
+    if (aliran === baru) sumberTerputus(jenis);
+  };
+  videoKamera.srcObject = baru;
+  await videoKamera.play().catch(() => undefined);
+  videoAktif = videoKamera;
+  videoLalu = null;
+  S.sumber = jenis;
+  sumberBerganti();
+}
+
+function sumberTerputus(jenis: 'kamera' | 'layar') {
+  if (jenis === 'layar') {
+    toast('Tangkap layar dihentikan.', 3500);
+    hentikanAliran();
+    videoAktif = null;
+    S.sumber = null;
+    if (kameraSebelum !== null) void mulaiKamera(kameraSebelum);
+    else if (!S.siaran) bukaDialogSumber();
+    else perbaruiDialogSumber();
+    return;
+  }
+  // Kamera/capture card lepas: gambar terakhir tetap tampil, disambung lagi otomatis saat terpasang kembali.
+  alatPutus = alatAktif.id || '?';
+  toast(`🔌 ${alatAktif.nama} terputus. Colokkan lagi — akan tersambung sendiri.`, 6000);
+  void segarkanDaftarAlat();
+}
+
+async function segarkanDaftarAlat(dariPerubahan = false) {
+  let hasil: Awaited<ReturnType<typeof bacaDaftarAlat>>;
+  try {
+    hasil = await bacaDaftarAlat();
+  } catch {
+    return;
+  }
+  const lama = daftarAlat;
+  daftarAlat = hasil.alat;
+  alatBerlabel = hasil.berlabel;
+  if (dariPerubahan && hasil.berlabel) {
+    const datang = hasil.alat.filter((a) => !lama.some((b) => b.id === a.id));
+    if (alatPutus && hasil.alat.some((a) => a.id === alatPutus)) {
+      const id = alatPutus;
+      alatPutus = '';
+      toast('🔌 Kamera tersambung lagi.');
+      void mulaiKamera(id);
+    } else if (datang.length && lama.length)
+      toast(`${INFO_JENIS[datang[0].jenis].ikon} Alat video baru: ${datang[0].nama} — pilih di 🎥 Sumber.`, 5000);
+  }
+  perbaruiTombolSumber();
+  if (dlgSumber.open) perbaruiDialogSumber();
+  laporKeadaan();
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', () => void segarkanDaftarAlat(true));
 
 let audioKonteks: AudioContext | null = null;
 let tujuanSuaraBerkas: MediaStreamAudioDestinationNode | null = null;
@@ -303,14 +481,7 @@ function siapkanSuaraBerkas() {
   }
 }
 
-let urlBerkas = '';
-async function pakaiBerkas(berkas: File) {
-  hentikanKamera();
-  if (urlBerkas) URL.revokeObjectURL(urlBerkas);
-  urlBerkas = URL.createObjectURL(berkas);
-  siapkanSuaraBerkas();
-  videoBerkas.src = urlBerkas;
-  videoBerkas.loop = true;
+async function putarElemen() {
   videoBerkas.muted = false;
   try {
     await videoBerkas.play();
@@ -318,22 +489,183 @@ async function pakaiBerkas(berkas: File) {
     videoBerkas.muted = true;
     await videoBerkas.play().catch(() => undefined);
   }
+}
+
+let urlBerkas = '';
+async function pakaiBerkas(berkas: File) {
+  hentikanAliran();
+  lepasHLS();
+  if (urlBerkas) URL.revokeObjectURL(urlBerkas);
+  urlBerkas = URL.createObjectURL(berkas);
+  siapkanSuaraBerkas();
+  videoBerkas.removeAttribute('crossorigin');
+  videoBerkas.src = urlBerkas;
+  videoBerkas.loop = true;
+  await putarElemen();
   videoAktif = videoBerkas;
+  videoLalu = null;
   S.sumber = 'berkas';
-  pelacak.kosongkan();
-  badan = null;
-  $('#btn-ganti-kamera').hidden = true;
-  perbaruiTombolSumber();
+  namaSumber = `🎞️ ${berkas.name}`;
+  sumberBerganti();
   toast('Ketuk video untuk jeda/putar ▶');
 }
 
-function perbaruiTombolSumber() {
-  const tombol = $('#btn-sumber');
-  const berkas = S.sumber === 'berkas';
-  tombol.textContent = berkas ? '📷' : '🎞️';
-  tombol.title = berkas ? 'Kembali ke kamera' : 'Pakai video dari galeri';
-  tombol.setAttribute('aria-label', tombol.title);
+/** Alamat video langsung: MP4/WebM, atau siaran HLS (.m3u8) — misalnya dari server siaran sendiri. */
+async function pakaiAlamat(alamat: string) {
+  const salah = periksaAlamat(alamat);
+  if (salah) {
+    toast(salah, 6000);
+    return false;
+  }
+  siapkanSuaraBerkas();
+  try {
+    await putarAlamat(videoBerkas, alamat, (pesan) => toast(pesan, 6000));
+  } catch (e) {
+    toast((e as Error).message, 6000);
+    return false;
+  }
+  hentikanAliran();
+  // Siaran langsung (HLS live) tidak punya ujung; video biasa diulang seperti file dari galeri.
+  videoBerkas.loop = Number.isFinite(videoBerkas.duration);
+  await putarElemen();
+  videoAktif = videoBerkas;
+  videoLalu = null;
+  S.sumber = 'url';
+  namaSumber = `🔗 ${new URL(alamat).hostname}${videoBerkas.loop ? '' : ' · siaran langsung'}`;
+  tulisSimpanan('alamat-video', alamat);
+  sumberBerganti();
+  setelahSumberSiap();
+  return true;
 }
+
+/** Setelah sumber apa pun berganti: cermin/putar milik sumber itu, tombol, Remote. */
+function sumberBerganti() {
+  muatTampilanSumber();
+  pelacak.kosongkan();
+  badan = null;
+  bingkaiSiap = false;
+  perbaruiTombolSumber();
+  if (dlgSumber.open) perbaruiDialogSumber();
+  void segarkanDaftarAlat();
+}
+
+function setelahSumberSiap() {
+  if (dlgSumber.open) dlgSumber.close();
+  $('#sambutan').hidden = true;
+  void tungguAI();
+}
+
+const kunciTampilan = () => `tampilan:${S.sumber === 'kamera' ? `kamera:${alatAktif.id || S.hadap}` : S.sumber}`;
+
+/** Cermin & putar diingat per sumber (tiap kamera/capture card punya pengaturan sendiri). */
+function muatTampilanSumber() {
+  let simpan: { cermin?: unknown; putar?: unknown } = {};
+  try {
+    simpan = JSON.parse(bacaSimpanan(kunciTampilan(), '{}'));
+  } catch {
+    /* rusak: pakai bawaan */
+  }
+  S.cermin = typeof simpan.cermin === 'boolean' ? simpan.cermin : S.sumber === 'kamera' && INFO_JENIS[alatAktif.jenis].cermin;
+  S.putar = ([0, 90, 180, 270] as const).find((p) => p === simpan.putar) ?? 0;
+}
+
+function aturTampilanSumber(ubah: { cermin?: boolean; putar?: Putar }) {
+  if (ubah.cermin !== undefined) S.cermin = ubah.cermin;
+  if (ubah.putar !== undefined) S.putar = ubah.putar;
+  tulisSimpanan(kunciTampilan(), JSON.stringify({ cermin: S.cermin, putar: S.putar }));
+  pelacak.kosongkan();
+  bingkaiSiap = false;
+  perbaruiDialogSumber();
+}
+
+function perbaruiTombolSumber() {
+  $('#btn-ganti-kamera').hidden = !(S.sumber === 'kamera' && daftarAlat.length >= 2);
+}
+
+// ---------- Kotak Sumber Video ----------
+
+const dlgSumber = $<HTMLDialogElement>('#dlg-sumber');
+
+function bukaDialogSumber() {
+  perbaruiDialogSumber();
+  if (!dlgSumber.open) dlgSumber.showModal();
+  void segarkanDaftarAlat();
+}
+
+function teksSumberAktif() {
+  if (!S.sumber) return 'belum ada — pilih di bawah.';
+  const v = videoAktif;
+  const ukuran = v?.videoWidth ? ` · ${v.videoWidth}×${v.videoHeight}` : '';
+  if (S.sumber === 'kamera') {
+    const fps = aliran?.getVideoTracks()[0]?.getSettings().frameRate;
+    const putus = alatPutus ? ' · 🔌 terputus' : '';
+    return `${INFO_JENIS[alatAktif.jenis].ikon} ${alatAktif.nama}${ukuran}${fps ? ` · ${Math.round(fps)} fps` : ''}${putus}`;
+  }
+  return `${namaSumber}${ukuran}`;
+}
+
+function perbaruiDialogSumber() {
+  $('#sumber-aktif').textContent = `Sedang dipakai: ${teksSumberAktif()}`;
+  const wadah = $('#daftar-alat');
+  if (!daftarAlat.length) {
+    const p = document.createElement('p');
+    p.className = 'kecil';
+    p.textContent = alatBerlabel ? 'Belum ada kamera yang terdeteksi.' : 'Izinkan kamera dulu supaya daftar kamera & alat capture terlihat.';
+    wadah.replaceChildren(p);
+  } else {
+    wadah.replaceChildren(
+      ...daftarAlat.map((a) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'alat';
+        b.setAttribute('aria-pressed', String(S.sumber === 'kamera' && a.id === alatAktif.id));
+        const ikon = document.createElement('span');
+        ikon.className = 'ikon';
+        ikon.textContent = INFO_JENIS[a.jenis].ikon;
+        const nama = document.createElement('span');
+        nama.className = 'nama';
+        nama.textContent = a.nama;
+        const jenis = document.createElement('span');
+        jenis.className = 'jenis';
+        jenis.textContent = a.id === alatPutus ? '🔌 terputus' : INFO_JENIS[a.jenis].nama;
+        b.append(ikon, nama, jenis);
+        b.onclick = () => void pilihKamera(a.id);
+        return b;
+      }),
+    );
+  }
+  $('#btn-izin-alat').hidden = alatBerlabel || !navigator.mediaDevices?.getUserMedia;
+  $<HTMLButtonElement>('#sumber-layar').disabled = !bisaTangkapLayar();
+  $('#catatan-layar').textContent = bisaTangkapLayar()
+    ? 'Ambil gambar dari jendela aplikasi lain, tab browser, atau seluruh layar — misalnya video, game, atau aplikasi kamera lain.'
+    : 'Tangkap layar hanya ada di Chrome / Edge / Firefox di komputer.';
+  $('#atur-gambar').hidden = !S.sumber;
+  const cermin = $('#atur-cermin');
+  cermin.setAttribute('aria-pressed', String(S.cermin));
+  cermin.textContent = S.cermin ? '↔️ Cermin: nyala' : '↔️ Cermin: mati';
+  $('#atur-putar').textContent = `🔃 Putar: ${S.putar}°`;
+}
+
+$('#btn-izin-alat').addEventListener('click', async () => {
+  if (await mulaiKamera()) setelahSumberSiap();
+});
+$('#sumber-layar').addEventListener('click', () => void mulaiLayar());
+$('#sumber-berkas').addEventListener('click', () => {
+  dlgSumber.close();
+  inputBerkas.click();
+});
+$<HTMLInputElement>('#sumber-url').value = bacaSimpanan('alamat-video', '');
+$('#form-url').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const alamat = $<HTMLInputElement>('#sumber-url').value.trim();
+  if (alamat) void pakaiAlamat(alamat);
+});
+$('#atur-cermin').addEventListener('click', () => aturTampilanSumber({ cermin: !S.cermin }));
+$('#atur-putar').addEventListener('click', () => aturTampilanSumber({ putar: ((S.putar + 90) % 360) as Putar }));
+// Ukuran & fps baru terbaca setelah video jalan: perbarui baris "Sedang dipakai" selama kotak terbuka.
+setInterval(() => {
+  if (dlgSumber.open) $('#sumber-aktif').textContent = `Sedang dipakai: ${teksSumberAktif()}`;
+}, 1000);
 
 // ---------- Pengolahan per frame ----------
 
@@ -510,7 +842,10 @@ function gambarBingkai(sekarang: number) {
   const waktu = sekarang / 1000;
   const dt = Math.min(0.1, waktuLalu ? waktu - waktuLalu : 1 / 30);
   waktuLalu = waktu;
-  const { W, H } = ukurKerja(v);
+  const { W: lebarV, H: tinggiV } = ukurKerja(v);
+  const tegak = S.putar === 90 || S.putar === 270;
+  const W = tegak ? tinggiV : lebarV;
+  const H = tegak ? lebarV : tinggiV;
   if (layar.width !== W || layar.height !== H) {
     layar.width = W;
     layar.height = H;
@@ -521,7 +856,7 @@ function gambarBingkai(sekarang: number) {
     kanvasBingkai.height = H;
     bingkaiSiap = false;
   }
-  const cermin = S.sumber === 'kamera' && S.hadap === 'user';
+  const cermin = S.cermin;
   const adaRVFC = 'requestVideoFrameCallback' in v;
   // Halaman tersembunyi: penanda frame video ikut dihentikan browser → anggap ada frame baru ±30 kali per detik.
   let baru = (adaRVFC && !document.hidden ? frameBaru : true) || !bingkaiSiap;
@@ -531,7 +866,14 @@ function gambarBingkai(sekarang: number) {
   }
   frameBaru = false;
   if (baru) {
-    ctxBingkai.drawImage(v, 0, 0, W, H);
+    if (S.putar) {
+      // Kamera dipasang tegak/terbalik: putar di sini, jadi deteksi, efek, dan output ikut tegak.
+      ctxBingkai.save();
+      ctxBingkai.translate(S.putar === 270 ? 0 : W, S.putar === 90 ? 0 : H);
+      ctxBingkai.rotate((S.putar * Math.PI) / 180);
+      ctxBingkai.drawImage(v, 0, 0, lebarV, tinggiV);
+      ctxBingkai.restore();
+    } else ctxBingkai.drawImage(v, 0, 0, W, H);
     bingkaiSiap = true;
   }
 
@@ -573,7 +915,8 @@ function gambarBingkai(sekarang: number) {
     const fps = hitungDeteksi / (waktu - detikFps || 1);
     detikFps = waktu;
     hitungDeteksi = 0;
-    detikLambat = fps < 11 && S.sumber === 'kamera' ? detikLambat + 1 : 0;
+    // Hanya dihitung setelah AI wajah siap (selama dimuat belum ada deteksi sama sekali).
+    detikLambat = fps < 11 && S.sumber === 'kamera' && wajah ? detikLambat + 1 : 0;
     dbg.fps = Math.round(fps * 10) / 10;
     if (detikLambat >= 4 && !sudahTurunOtomatis && S.kualitas !== 'hemat' && !modeDebug) {
       sudahTurunOtomatis = true;
@@ -767,7 +1110,8 @@ function gambarBingkai(sekarang: number) {
 function perbaruiPetunjuk(waktu: number) {
   const el = $('#petunjuk');
   let pesan = '';
-  if (!wajah) pesan = 'Menyiapkan AI wajah…';
+  if (alatPutus && S.sumber === 'kamera') pesan = '🔌 Kamera terputus — colokkan lagi kabel / nyalakan lagi aplikasinya';
+  else if (!wajah) pesan = 'Menyiapkan AI wajah…';
   else if (wajahTerlihat.length === 0 && campur.aktif !== 'normal') {
     if (!tanpaWajahSejak) tanpaWajahSejak = waktu;
     if (waktu - tanpaWajahSejak > 1.2) pesan = 'Arahkan wajah ke kamera 👀';
@@ -783,17 +1127,22 @@ const perekam = new Perekam();
 let suaraMic: MediaStream | null = null;
 let hasilSekarang: { blob: Blob; nama: string; url: string } | null = null;
 
+let rekamDariAwal = false;
 async function mulaiRekam() {
   if (!bisaMerekam()) {
     toast('Browser ini belum bisa merekam video. Coba Chrome/Safari terbaru.');
     return;
   }
   const trek: MediaStreamTrack[] = [];
-  if (S.sumber === 'berkas') {
+  if (S.sumber === 'berkas' || S.sumber === 'url') {
     siapkanSuaraBerkas();
     if (tujuanSuaraBerkas) trek.push(...tujuanSuaraBerkas.stream.getAudioTracks());
-    videoBerkas.loop = false;
-    videoBerkas.currentTime = 0;
+    // Video (file / alamat) direkam dari awal sampai habis; siaran langsung direkam mulai saat ini.
+    rekamDariAwal = Number.isFinite(videoBerkas.duration);
+    if (rekamDariAwal) {
+      videoBerkas.loop = false;
+      videoBerkas.currentTime = 0;
+    }
     await videoBerkas.play().catch(() => undefined);
   } else if (S.mic) {
     try {
@@ -821,10 +1170,11 @@ async function berhentiRekam() {
   const blob = await perekam.berhenti();
   suaraMic?.getTracks().forEach((t) => t.stop());
   suaraMic = null;
-  if (S.sumber === 'berkas') {
+  if ((S.sumber === 'berkas' || S.sumber === 'url') && rekamDariAwal) {
     videoBerkas.loop = true;
     videoBerkas.play().catch(() => undefined);
   }
+  rekamDariAwal = false;
   if (blob.size < 1000) {
     toast('Rekaman terlalu pendek.');
     return;
@@ -1359,7 +1709,14 @@ function aturKualitas(k: Kualitas) {
   S.kualitas = k;
   tulisSimpanan('kualitas', k);
   $('#btn-kualitas').textContent = KUALITAS[k].label;
-  if (S.sumber === 'kamera') mulaiKamera();
+  if (S.sumber === 'kamera') void mulaiKamera(alatAktif.id || S.kameraId);
+  else if (S.sumber === 'layar') {
+    const u = KUALITAS[k];
+    aliran
+      ?.getVideoTracks()[0]
+      ?.applyConstraints({ width: { ideal: u.w }, height: { ideal: u.h }, frameRate: { ideal: 30, max: 30 } })
+      .catch(() => undefined);
+  }
 }
 $('#btn-kualitas').textContent = KUALITAS[S.kualitas].label;
 $('#btn-kualitas').addEventListener('click', () => {
@@ -1368,10 +1725,7 @@ $('#btn-kualitas').addEventListener('click', () => {
   toast(`Kualitas: ${KUALITAS[berikut].label}`);
 });
 
-$('#btn-ganti-kamera').addEventListener('click', () => {
-  S.hadap = S.hadap === 'user' ? 'environment' : 'user';
-  mulaiKamera();
-});
+$('#btn-ganti-kamera').addEventListener('click', kameraBerikutnya);
 
 const inputBerkas = $<HTMLInputElement>('#file-video');
 inputBerkas.addEventListener('change', () => {
@@ -1382,13 +1736,10 @@ inputBerkas.addEventListener('change', () => {
   tungguAI().then(() => pakaiBerkas(berkas));
 });
 
-$('#btn-sumber').addEventListener('click', () => {
-  if (S.sumber === 'berkas') mulaiKamera();
-  else inputBerkas.click();
-});
+$('#btn-sumber').addEventListener('click', bukaDialogSumber);
 
 $('#panggung').addEventListener('click', (e) => {
-  if (S.sumber !== 'berkas' || e.target !== layar) return;
+  if ((S.sumber !== 'berkas' && S.sumber !== 'url') || e.target !== layar) return;
   if (videoBerkas.paused) videoBerkas.play().catch(() => undefined);
   else if (!perekam.aktif) videoBerkas.pause();
 });
@@ -1433,7 +1784,7 @@ $('#btn-mulai').addEventListener('click', async () => {
   $('#sambutan').hidden = true;
   await tungguAI();
 });
-$('#btn-mulai-berkas').addEventListener('click', () => inputBerkas.click());
+$('#btn-mulai-berkas').addEventListener('click', bukaDialogSumber);
 
 // ---------- Mode Siaran (OBS / vMix / Resolume) ----------
 
@@ -1500,6 +1851,9 @@ function laporKeadaan() {
     suasana: [...panggung.suasana],
     gerak: [...panggung.gerak],
     ucapan: S.ucapan,
+    sumber: S.sumber ?? '',
+    kamera: daftarAlat.map((a) => ({ id: a.id, nama: a.nama, ikon: INFO_JENIS[a.jenis].ikon })),
+    kameraAktif: S.sumber === 'kamera' ? alatAktif.id : '',
   };
   saluran.postMessage(keadaan);
 }
@@ -1557,6 +1911,9 @@ function terapkanPerintah(p: Perintah) {
     case 'gerak':
       if (GERAK.some((x) => x.id === p.id)) balik(panggung.gerak, p.id);
       break;
+    case 'kamera':
+      if (daftarAlat.some((a) => a.id === p.id)) void pilihKamera(p.id);
+      break;
     case 'tanya':
       break;
   }
@@ -1601,6 +1958,7 @@ function tanganiTombol(kunci: string): boolean {
     const item = KEJUTAN[TOMBOL_KEJUTAN.indexOf(k)];
     if (item) picuKejutan(item.id);
   } else if (k === 'x') panggung.hapusSemua();
+  else if (k === 'c') kameraBerikutnya();
   else if (k === '[' || k === ']') {
     const i = FILTER.findIndex((f) => f.id === S.filter);
     const f = FILTER[(i + (k === ']' ? 1 : FILTER.length - 1)) % FILTER.length];
