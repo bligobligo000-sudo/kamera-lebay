@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Output — Kamera Lebay</title>
+    <meta name="description" content="Output video bersih Kamera Lebay untuk ditangkap TikTok LIVE Studio, OBS, vMix, atau Resolume." />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="ikon.svg" type="image/svg+xml" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+        font-family: 'Baloo 2', 'Arial Rounded MT Bold', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        color: #fff7ea;
+      }
+      #keluaran {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        object-fit: contain;
+      }
+      .kursor-sembunyi,
+      .kursor-sembunyi * {
+        cursor: none !important;
+      }
+      .info {
+        position: fixed;
+        left: 50%;
+        top: 14px;
+        transform: translateX(-50%);
+        width: min(520px, calc(100% - 28px));
+        box-sizing: border-box;
+        padding: 12px 16px;
+        border-radius: 16px;
+        background: rgba(18, 13, 29, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 14px;
+        line-height: 1.45;
+        transition: opacity 0.4s;
+      }
+      .info b {
+        color: #ffd23f;
+      }
+      .info.pudar {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .pesan {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        padding: 24px;
+        font-size: 17px;
+        color: #b9aecb;
+      }
+      kbd {
+        padding: 0 5px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.14);
+        font: inherit;
+        font-size: 12.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="keluaran"></canvas>
+    <div id="pesan" class="pesan" hidden></div>
+    <div id="info" class="info">
+      <b>📺 Output Kamera Lebay</b> <span id="ukuran"></span><br />
+      Tangkap jendela ini dengan <b>Window Capture</b> di TikTok LIVE Studio / OBS. Ganti efek di jendela Kamera Lebay,
+      atau tekan tombol di sini (<kbd>Q</kbd>–<kbd>P</kbd> kejutan, <kbd>0</kbd>–<kbd>9</kbd> ekspresi). <kbd>F</kbd> /
+      klik dua kali = layar penuh. Tulisan ini hilang sendiri.
+    </div>
+    <script type="module" src="/src/output.ts"></script>
+  </body>
+</html>

@@ -23,6 +23,7 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 | Stiker | aksesoris kepala, kacamata, dan wajah yang bisa digabung (satu per bagian) |
 | Wajah Lucu | kepala besar, wajah mungil, mata alien, hidung jambu, bibir dower, pipi tembem, lonjong, gepeng |
 | Kejutan | animasi ala hadiah siaran langsung (tombol Q–P) termasuk ucapan terima kasih bernama; **Suasana** (salju, kelopak, dll.); **Gerak** (efek dipicu buka mulut, monyong, kedip, senyum) |
+| Output Video | tombol **📺 Output**: jendela output bersih (`output.html`) untuk Window Capture di TikTok LIVE Studio/OBS — jendela itu juga menggerakkan pengolahan saat jendela utama tertutup; Mode Siaran; rekam |
 | Latar | buram lembut/kuat, 9 latar buatan (studio, senja, kamar pink, kota malam, galaksi, panggung, langit, neon retro, mewah), foto sendiri, layar hijau/biru/hitam |
 | Baju | 10 warna + pilih sendiri, 13 motif (lipatan kain asli tetap terlihat, motif ikut bergerak), 6 kostum mengikuti badan |
 | Rambut | 7 warna + pelangi |

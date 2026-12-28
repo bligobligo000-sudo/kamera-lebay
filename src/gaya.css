@@ -977,12 +977,61 @@ kbd {
   color: var(--teks);
 }
 
-.hanya-lebar {
-  display: none;
+/* Tombol Output: selalu terlihat (juga di HP), hijau saat jendela Output terbuka. */
+.pil-output {
+  padding: 0 12px;
+  border-color: rgba(255, 210, 63, 0.5);
+  background: rgba(255, 210, 63, 0.12);
+  color: var(--kuning);
+  white-space: nowrap;
 }
 
-@media (min-width: 760px) {
-  .hanya-lebar {
-    display: grid;
+.pil-output.aktif {
+  border-color: #2ee27a;
+  background: rgba(46, 226, 122, 0.16);
+  color: #7dffb2;
+}
+
+.pilihan-output {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+
+.pilihan-output .tombol-utama,
+.pilihan-output .tombol-kedua {
+  width: 100%;
+}
+
+.pilihan-output .kecil {
+  margin: 0 4px 8px;
+}
+
+/* HP sempit: logo & tombol atas diperkecil supaya tombol Output dan ❔ tetap muat. */
+@media (max-width: 430px) {
+  .atas {
+    padding-inline: 10px;
+  }
+
+  .atas .logo {
+    font-size: 16px;
+    gap: 4px;
+  }
+
+  .aksi-atas {
+    gap: 4px;
+  }
+
+  .aksi-atas .pil {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+
+  .aksi-atas .ikon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
   }
 }

@@ -485,6 +485,18 @@ function gambarTandaAir(W: number, H: number) {
 
 function langkah(sekarang: number) {
   requestAnimationFrame(langkah);
+  gambarBingkai(sekarang);
+}
+
+/**
+ * Satu bingkai keluaran. Dipanggil requestAnimationFrame jendela ini, dan juga oleh jendela Output: saat jendela ini
+ * tertutup jendela lain/diperkecil, browser menghentikan requestAnimationFrame-nya, padahal Output tetap ditangkap OBS.
+ */
+let waktuGambar = -1;
+let waktuBaruTersembunyi = 0;
+function gambarBingkai(sekarang: number) {
+  if (sekarang - waktuGambar < 10) return;
+  waktuGambar = sekarang;
   const v = videoAktif;
   if (!v || !pengolah || v.readyState < 2 || !v.videoWidth) return;
   if (v !== videoLalu) {
@@ -511,7 +523,12 @@ function langkah(sekarang: number) {
   }
   const cermin = S.sumber === 'kamera' && S.hadap === 'user';
   const adaRVFC = 'requestVideoFrameCallback' in v;
-  const baru = (adaRVFC ? frameBaru : true) || !bingkaiSiap;
+  // Halaman tersembunyi: penanda frame video ikut dihentikan browser → anggap ada frame baru ±30 kali per detik.
+  let baru = (adaRVFC && !document.hidden ? frameBaru : true) || !bingkaiSiap;
+  if (document.hidden && bingkaiSiap) {
+    baru = sekarang - waktuBaruTersembunyi > 30;
+    if (baru) waktuBaruTersembunyi = sekarang;
+  }
   frameBaru = false;
   if (baru) {
     ctxBingkai.drawImage(v, 0, 0, W, H);
@@ -1557,7 +1574,12 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const target = e.target as HTMLElement;
   if (target.closest('input, textarea, select, dialog[open]')) return;
-  const k = e.key.toLowerCase();
+  if (tanganiTombol(e.key)) e.preventDefault();
+});
+
+/** Jalankan pintasan keyboard (juga diteruskan dari jendela Output). true bila tombol dipakai. */
+function tanganiTombol(kunci: string): boolean {
+  const k = kunci.toLowerCase();
   if (/^[0-9]$/.test(k)) {
     const p = PRESET[Number(k)];
     if (p) pilihEkspresi(p.id);
@@ -1588,10 +1610,51 @@ document.addEventListener('keydown', (e) => {
     pilihCantik(S.cantik.preset === 'mati' ? S.cantikTerakhir : 'mati');
     if (!S.siaran) toast(S.cantik.preset === 'mati' ? 'Cantik: mati' : `Cantik: ${PRESET_CANTIK.find((p) => p.id === S.cantik.preset)?.nama}`);
   } else if (k === 'escape' && S.siaran && !document.fullscreenElement) keluarSiaran();
-  else return;
-  e.preventDefault();
+  else return false;
   tandaiSemua();
   laporKeadaan();
+  return true;
+}
+
+// ---------- Output Video: jendela bersih untuk TikTok LIVE Studio / OBS (Window Capture) ----------
+
+let jendelaOutput: Window | null = null;
+(window as unknown as Record<string, unknown>).__kameraLebayOutput = {
+  gambar: () => gambarBingkai(performance.now()),
+  kanvas: layar,
+  tombol: (k: string) => tanganiTombol(k),
+  siap: () => !!videoAktif,
+};
+
+async function bukaOutput() {
+  $<HTMLDialogElement>('#dlg-output').close();
+  if (!S.sumber) {
+    const ok = await mulaiKamera();
+    if (!ok) return;
+    $('#sambutan').hidden = true;
+    void tungguAI();
+  }
+  if (jendelaOutput && !jendelaOutput.closed) {
+    jendelaOutput.focus();
+    return;
+  }
+  jendelaOutput = window.open('output.html', 'kamera-lebay-output', 'popup,width=960,height=540');
+  if (!jendelaOutput) toast('Jendela Output diblokir browser. Izinkan pop-up untuk situs ini, lalu coba lagi.', 5000);
+  else toast('Jendela Output terbuka — tangkap dengan Window Capture di TikTok LIVE Studio / OBS.', 4500);
+}
+
+// Tombol Output menyala hijau selama jendela Output terbuka.
+setInterval(() => $('#btn-output').classList.toggle('aktif', !!jendelaOutput && !jendelaOutput.closed), 1000);
+
+$('#btn-output').addEventListener('click', () => $<HTMLDialogElement>('#dlg-output').showModal());
+$('#out-jendela').addEventListener('click', () => void bukaOutput());
+$('#out-siaran').addEventListener('click', () => {
+  $<HTMLDialogElement>('#dlg-output').close();
+  void masukSiaran();
+});
+$('#out-rekam').addEventListener('click', () => {
+  $<HTMLDialogElement>('#dlg-output').close();
+  if (!perekam.aktif) void mulaiRekam();
 });
 
 // Kursor disembunyikan saat diam supaya tidak ikut tertangkap OBS.
@@ -1602,7 +1665,6 @@ document.addEventListener('pointermove', () => {
   if (S.siaran) waktuKursor = window.setTimeout(() => document.body.classList.add('kursor-sembunyi'), 2000);
 });
 
-$('#btn-siaran').addEventListener('click', () => void masukSiaran());
 $('#siaran-keluar').addEventListener('click', keluarSiaran);
 $('#siaran-penuh').addEventListener('click', layarPenuh);
 $('#siaran-remote').addEventListener('click', () =>

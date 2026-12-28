@@ -27,7 +27,7 @@
           <button id="btn-kualitas" class="pil" type="button" title="Kualitas gambar">Normal</button>
           <button id="btn-ganti-kamera" class="ikon-btn" type="button" title="Ganti kamera depan/belakang" aria-label="Ganti kamera" hidden>🔄</button>
           <button id="btn-sumber" class="ikon-btn" type="button" title="Pakai video dari galeri" aria-label="Pakai video dari galeri">🎞️</button>
-          <button id="btn-siaran" class="ikon-btn hanya-lebar" type="button" title="Mode Siaran untuk OBS / vMix / Resolume (tombol S)" aria-label="Mode Siaran">📺</button>
+          <button id="btn-output" class="pil pil-output" type="button" title="Output video untuk TikTok LIVE Studio / OBS / vMix / Resolume">📺 Output</button>
           <button id="btn-info" class="ikon-btn" type="button" title="Cara pakai & privasi" aria-label="Info">❔</button>
         </div>
       </header>
@@ -207,9 +207,9 @@
         <p>Kamera, mikrofon, dan video hanya diproses di browser perangkatmu. Tidak ada yang diunggah. Hasil rekaman hanya tersimpan bila kamu menekan Simpan/Bagikan.</p>
         <h2>Siaran langsung (OBS, vMix, Resolume)</h2>
         <ol>
-          <li>Di komputer, tekan <b>📺</b> (atau tombol <kbd>S</kbd>) — tombol-tombol hilang, tinggal gambar kamera.</li>
+          <li>Tekan tombol <b>📺 Output</b> di kanan atas → <b>🪟 Buka Jendela Output</b>: jendela baru berisi video bersih untuk ditangkap. Atau <b>Mode Siaran</b> (tombol <kbd>S</kbd>): layar ini sendiri jadi bersih.</li>
           <li>Tekan <kbd>G</kbd> untuk <b>layar hijau</b> bila ingin latar diganti di OBS (Chroma Key).</li>
-          <li>Di OBS: tambah sumber <b>Window Capture</b> → pilih jendela browser ini. Untuk vMix/Resolume: nyalakan <b>OBS Virtual Camera</b>, NDI, atau Spout lalu pilih di vMix/Resolume.</li>
+          <li>Di TikTok LIVE Studio / OBS: tambah sumber <b>Window Capture</b> → pilih jendela <b>“Output — Kamera Lebay”</b>. Untuk vMix/Resolume: nyalakan <b>OBS Virtual Camera</b>, NDI, atau Spout lalu pilih di vMix/Resolume.</li>
           <li>Ganti ekspresi dengan tombol angka <kbd>0</kbd>–<kbd>9</kbd>, atau buka <b>🎛️ Remote</b> di jendela lain supaya bisa diklik tanpa mengganggu tampilan.</li>
           <li>Saat ada yang memberi hadiah, tekan <kbd>Q</kbd>–<kbd>P</kbd> untuk kejutan (ketik nama di <b>Ucapan</b> dulu untuk ucapan terima kasih), <kbd>X</kbd> menghentikan semua kejutan.</li>
           <li><kbd>[</kbd> <kbd>]</kbd> ganti filter, <kbd>B</kbd> Mode Cantik hidup/mati.</li>
@@ -221,6 +221,34 @@
         <p>Kamera Lebay untuk hiburan. Jangan memakai hasilnya untuk menipu, menghina, mempermalukan, atau melecehkan orang lain. Setiap hasil diberi tanda “AI”.</p>
         <p class="kecil">Teknologi: MediaPipe (Google, lisensi Apache 2.0). Efek, stiker, kejutan, latar, motif, dan kostum dibuat khusus untuk Kamera Lebay.</p>
         <div class="dialog-tombol"><button class="tombol-utama" type="button" data-tutup>Siap, ayo!</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="dlg-output" class="dialog">
+      <div class="dialog-isi teks">
+        <h2>📺 Output Video</h2>
+        <p>Gambar kamera yang sudah diberi efek bisa dikirim ke aplikasi siaran langsung.</p>
+        <div class="pilihan-output">
+          <button id="out-jendela" class="tombol-utama" type="button">🪟 Buka Jendela Output</button>
+          <p class="kecil">Jendela baru berisi video bersih tanpa tombol. Jendela ini (panel efek) tetap bisa dipakai untuk mengganti efek; tombol keyboard juga bisa ditekan di jendela Output.</p>
+          <button id="out-siaran" class="tombol-kedua" type="button">📺 Mode Siaran di layar ini</button>
+          <p class="kecil">Layar ini sendiri jadi bersih (tombol <kbd>S</kbd>). Ganti efek lewat keyboard atau 🎛️ Remote.</p>
+          <button id="out-rekam" class="tombol-kedua" type="button">⏺ Rekam jadi file video</button>
+          <p class="kecil">Sama dengan tombol merah di bawah. Hasil bisa disimpan atau dibagikan.</p>
+        </div>
+        <h2>TikTok LIVE Studio</h2>
+        <ol>
+          <li>Klik <b>🪟 Buka Jendela Output</b>.</li>
+          <li>Di TikTok LIVE Studio, tambah sumber <b>Window Capture</b> (tangkap jendela) lalu pilih jendela <b>“Output — Kamera Lebay”</b>.</li>
+          <li>Ingin latar diganti di TikTok LIVE Studio? Di tab <b>Latar</b> pilih <b>Layar Hijau</b>, lalu nyalakan Chroma Key / layar hijau di sana.</li>
+        </ol>
+        <h2>OBS · vMix · Resolume</h2>
+        <ol>
+          <li>OBS: tambah sumber <b>Window Capture</b> → pilih <b>“Output — Kamera Lebay”</b>.</li>
+          <li>vMix / Resolume / Zoom: di OBS nyalakan <b>Start Virtual Camera</b> (atau NDI / Spout), lalu pilih kamera itu di aplikasinya.</li>
+        </ol>
+        <p class="kecil">Ukuran video mengikuti tombol kualitas di atas: Hemat 640×480, Normal 1280×720, Tajam 1920×1080. Jangan perkecil (minimize) atau tutupi penuh jendela Output — browser berhenti menggambar jendela yang tidak terlihat. Taruh di layar kedua, atau biarkan sebagian tetap terlihat.</p>
+        <div class="dialog-tombol"><button class="tombol-teks" type="button" data-tutup>Tutup</button></div>
       </div>
     </dialog>
 
