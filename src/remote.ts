@@ -8,6 +8,7 @@ import { LUCU, PRESET_CANTIK, RIASAN } from './cantik';
 import { FILTER } from './filter';
 import { AKSESORIS } from './aksesoris';
 import { GERAK, KEJUTAN, SUASANA } from './kejutan';
+import { MEME } from './meme';
 
 const $ = <E extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as E;
 const saluran = bukaSaluran();
@@ -129,6 +130,13 @@ const kelompok: [HTMLElement, Tombol[]][] = [
       })),
       { kunci: 'l-asli', ikon: '🙂', nama: 'Wajah Asli', perintah: { aksi: 'lucu', id: 'asli' }, aktif: (k) => k.lucu === 'asli' },
     ]),
+  ],
+  [
+    $('#r-meme'),
+    isi(
+      $('#r-meme'),
+      MEME.map((l) => ({ kunci: l.id, ikon: l.emoji, nama: l.nama, perintah: { aksi: 'meme', id: l.id }, aktif: (k) => k.meme === l.id })),
+    ),
   ],
   [
     $('#r-latar'),

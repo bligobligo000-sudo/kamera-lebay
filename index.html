@@ -45,7 +45,7 @@
             <button type="button" data-latar="biru">🟦 Biru</button>
             <button type="button" data-latar="hitam">⬛ Hitam</button>
           </div>
-          <p class="kecil"><kbd>0</kbd>–<kbd>9</kbd> ekspresi · <kbd>←</kbd><kbd>→</kbd> ganti ekspresi · <kbd>Q</kbd>–<kbd>P</kbd> kejutan · <kbd>X</kbd> hentikan kejutan · <kbd>[</kbd><kbd>]</kbd> filter · <kbd>B</kbd> cantik · <kbd>G</kbd> latar · <kbd>F</kbd> layar penuh · <kbd>H</kbd> sembunyikan/tampilkan bantuan · <kbd>S</kbd> keluar</p>
+          <p class="kecil"><kbd>0</kbd>–<kbd>9</kbd> ekspresi · <kbd>←</kbd><kbd>→</kbd> ganti ekspresi · <kbd>Q</kbd>–<kbd>P</kbd> kejutan · <kbd>X</kbd> hentikan kejutan · <kbd>[</kbd><kbd>]</kbd> filter · <kbd>B</kbd> cantik · <kbd>M</kbd> meme · <kbd>G</kbd> latar · <kbd>F</kbd> layar penuh · <kbd>H</kbd> sembunyikan/tampilkan bantuan · <kbd>S</kbd> keluar</p>
           <div class="baris-latar">
             <button type="button" id="siaran-remote">🎛️ Buka Remote</button>
             <button type="button" id="siaran-penuh">⛶ Layar penuh</button>
@@ -65,6 +65,7 @@
           <button type="button" role="tab" data-tab="cantik" aria-selected="false">💄 Cantik</button>
           <button type="button" role="tab" data-tab="filter" aria-selected="false">🎨 Filter</button>
           <button type="button" role="tab" data-tab="stiker" aria-selected="false">👑 Stiker</button>
+          <button type="button" role="tab" data-tab="meme" aria-selected="false">🤣 Meme</button>
           <button type="button" role="tab" data-tab="kejutan" aria-selected="false">🎉 Kejutan</button>
           <button type="button" role="tab" data-tab="latar" aria-selected="false">🏞️ Latar</button>
           <button type="button" role="tab" data-tab="baju" aria-selected="false">👕 Baju</button>
@@ -109,6 +110,11 @@
           </div>
           <div class="carousel" id="daftar-stiker"></div>
           <p class="catatan" id="catatan-stiker"></p>
+        </div>
+
+        <div class="isi-tab" data-isi="meme" hidden>
+          <div class="carousel" id="daftar-meme"></div>
+          <p class="catatan" id="catatan-meme"></p>
         </div>
 
         <div class="isi-tab" data-isi="kejutan" hidden>
@@ -190,7 +196,8 @@
           <li><b>Lebay Otomatis</b>: ekspresimu sendiri dilebih-lebihkan — coba senyum, cemberut, atau melotot.</li>
           <li><b>Cantik</b>: kulit halus, cerah, wajah tirus, mata besar — atur sendiri dengan penggeser. <b>Riasan</b>: lipstik, perona, eyeshadow, eyeliner.</li>
           <li><b>Filter</b>: warna seluruh gambar (Film Lama, Sinematik, Pop Art…).</li>
-          <li><b>Stiker</b>: telinga kucing, mahkota, kacamata, peci… bisa digabung. <b>Wajah Lucu</b>: kepala besar, mata alien, pipi tembem.</li>
+          <li><b>Stiker</b>: telinga kucing, mahkota, kacamata, peci, headphone, syal… bisa digabung. <b>Wajah Lucu</b>: kepala besar, mata alien, pipi tembem.</li>
+          <li><b>🤣 Meme</b>: filter lucu sekali ketuk — Gaya Prikitiw (viral), Prank Nangis, Botak Licin, Kepala Kentang, Muka Emoji, Mata Melotot, Wajah Bayi, Jadi Kakek, Badut, Alien, Zombi, Kacamata Santuy, Mata Laser, Wajah Meleleh, Mulut Raksasa, Disensor, Zoom Dramatis, Scan Waktu. Tombol <kbd>M</kbd> = meme berikutnya.</li>
           <li><b>Kejutan</b>: animasi seperti hadiah siaran langsung — hujan hati, konfeti, kembang api, ucapan terima kasih. <b>Suasana</b>: salju, kelopak bunga. <b>Gerak</b>: buka mulut keluar api, monyong keluar hati.</li>
           <li><b>Latar</b>: buram, latar buatan, foto sendiri, atau layar hijau.</li>
           <li><b>Baju</b>: ganti warna, motif (loreng, batik, jersey…), atau pakai kostum. Tampakkan badan sampai dada.</li>
@@ -212,7 +219,7 @@
           <li>Di TikTok LIVE Studio / OBS: tambah sumber <b>Window Capture</b> → pilih jendela <b>“Output — Kamera Lebay”</b>. Untuk vMix/Resolume: nyalakan <b>OBS Virtual Camera</b>, NDI, atau Spout lalu pilih di vMix/Resolume.</li>
           <li>Ganti ekspresi dengan tombol angka <kbd>0</kbd>–<kbd>9</kbd>, atau buka <b>🎛️ Remote</b> di jendela lain supaya bisa diklik tanpa mengganggu tampilan.</li>
           <li>Saat ada yang memberi hadiah, tekan <kbd>Q</kbd>–<kbd>P</kbd> untuk kejutan (ketik nama di <b>Ucapan</b> dulu untuk ucapan terima kasih), <kbd>X</kbd> menghentikan semua kejutan.</li>
-          <li><kbd>[</kbd> <kbd>]</kbd> ganti filter, <kbd>B</kbd> Mode Cantik hidup/mati, <kbd>C</kbd> ganti kamera / capture card berikutnya.</li>
+          <li><kbd>[</kbd> <kbd>]</kbd> ganti filter, <kbd>B</kbd> Mode Cantik hidup/mati, <kbd>M</kbd> filter meme berikutnya, <kbd>C</kbd> ganti kamera / capture card berikutnya.</li>
         </ol>
         <p class="kecil">Tips: jendela tanpa bilah alamat — buat pintasan Chrome dengan <code>--app=https://bligobligo000-sudo.github.io/kamera-lebay/?siaran</code>.</p>
         <h2>Mau hasil yang terlihat nyata?</h2>

@@ -112,13 +112,16 @@ export function doronganLucu(j: JejakWajah, id: string, kuat: number, waktu: num
 
 // ---------- Masker kulit & riasan (digambar ke kanvas kecil, lalu dipakai shader) ----------
 
-const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
-const BIBIR_LUAR = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
-const BIBIR_DALAM = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191];
-const MATA_PENUH_KA = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
-const MATA_PENUH_KI = [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466];
-const ALIS_KA = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46];
-const ALIS_KI = [300, 293, 334, 296, 336, 285, 295, 282, 283, 276];
+export const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+export const BIBIR_LUAR = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
+export const BIBIR_DALAM = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191];
+export const MATA_PENUH_KA = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+export const MATA_PENUH_KI = [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466];
+export const ALIS_KA = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46];
+export const ALIS_KI = [300, 293, 334, 296, 336, 285, 295, 282, 283, 276];
+/** Kelopak bawah dari sudut luar ke sudut dalam. */
+const BAWAH_KA = [33, 7, 163, 144, 145, 153, 154, 155, 133];
+const BAWAH_KI = [263, 249, 390, 373, 374, 380, 381, 382, 362];
 /** Kelopak atas dari sudut luar ke sudut dalam, dan titik alis bawah yang sejajar dengannya. */
 const KELOPAK_KA = [33, 246, 161, 160, 159, 158, 157, 173, 133];
 const KELOPAK_KI = [263, 466, 388, 387, 386, 385, 384, 398, 362];
@@ -207,6 +210,12 @@ export interface Riasan {
   bayang?: string;
   liner?: string;
   alis?: string;
+  /** Cat seluruh kulit wajah (alien, zombi, kakek): mata & bibir tidak ikut. */
+  kulit?: string;
+  /** Jangkauan eyeshadow dari kelopak ke alis, 0..1 (bawaan 0,55). Besar = smoky tebal. */
+  luas?: number;
+  /** Bayangan di bawah mata (smoky, mata sembap, kantung mata). */
+  bawah?: string;
 }
 
 export const RIASAN: Riasan[] = [
@@ -230,6 +239,11 @@ export function gambarRiasan(ctx: Ctx, wajah: JejakWajah[], r: Riasan, sk: numbe
     const p = j.titik;
     const f = j.bingkai;
     const s = f.s * sk;
+    if (r.kulit) {
+      isiLembut(ctx, sk, () => poligon(ctx, p, OVAL, 0.97), r.kulit, 0.05 * s);
+      for (const [idx, skala] of [[MATA_PENUH_KA, 1.2], [MATA_PENUH_KI, 1.2], [BIBIR_LUAR, 1.02]] as const)
+        isiLembut(ctx, sk, () => poligon(ctx, p, idx, skala), '#fff', 0.012 * s, 'destination-out');
+    }
     if (r.alis) for (const idx of [ALIS_KA, ALIS_KI]) isiLembut(ctx, sk, () => poligon(ctx, p, idx), r.alis!, 0.012 * s);
     if (r.bayang) {
       for (const [kelopak, lipat] of [[KELOPAK_KA, LIPAT_KA], [KELOPAK_KI, LIPAT_KI]] as const) {
@@ -239,13 +253,33 @@ export function gambarRiasan(ctx: Ctx, wajah: JejakWajah[], r: Riasan, sk: numbe
           () => {
             kelopak.forEach((i, n) => (n ? ctx.lineTo(p[i].x, p[i].y) : ctx.moveTo(p[i].x, p[i].y)));
             for (let n = lipat.length - 1; n >= 0; n--) {
-              const t = lerp(p[lipat[n][0]], p[lipat[n][1]], 0.55);
+              const t = lerp(p[lipat[n][0]], p[lipat[n][1]], r.luas ?? 0.55);
               ctx.lineTo(t.x, t.y);
             }
             ctx.closePath();
           },
           r.bayang!,
           0.022 * s,
+        );
+      }
+    }
+    if (r.bawah) {
+      // Bayangan bawah mata: tebal di tengah kelopak, menipis ke kedua sudut.
+      for (const kelopak of [BAWAH_KA, BAWAH_KI]) {
+        isiLembut(
+          ctx,
+          sk,
+          () => {
+            kelopak.forEach((i, n) => (n ? ctx.lineTo(p[i].x, p[i].y) : ctx.moveTo(p[i].x, p[i].y)));
+            for (let n = kelopak.length - 1; n >= 0; n--) {
+              const t = p[kelopak[n]];
+              const tebal = (0.018 + 0.04 * Math.sin((Math.PI * n) / (kelopak.length - 1))) * f.s;
+              ctx.lineTo(t.x - f.atas.x * tebal, t.y - f.atas.y * tebal);
+            }
+            ctx.closePath();
+          },
+          r.bawah!,
+          0.018 * s,
         );
       }
     }

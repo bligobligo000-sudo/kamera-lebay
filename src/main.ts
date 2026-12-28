@@ -36,6 +36,7 @@ import {
 import { FILTER } from './filter';
 import { AKSESORIS, gambarAksesoris } from './aksesoris';
 import { GERAK, KEJUTAN, PanggungKejutan, SUASANA } from './kejutan';
+import { LayarMeme, MEME, doronganMeme, gabungCantik, gambarMemeAtas, gambarMemeBawah, getarMeme, lensaMeme } from './meme';
 import {
   INFO_JENIS,
   bacaDaftarAlat,
@@ -90,6 +91,8 @@ const S = {
   kuatFilter: Math.min(1, Math.max(0.1, Number(bacaSimpanan('kuat-filter', '0.8')) || 0.8)),
   stiker: [] as string[],
   lucu: 'asli',
+  /** Filter Meme (paket lensa lucu), satu yang aktif. */
+  meme: 'tanpa',
   ucapan: bacaSimpanan('ucapan', ''),
   sub: { cantik: 'cantik', stiker: 'aksesoris', kejutan: 'kejutan' } as Record<string, string>,
 };
@@ -857,6 +860,7 @@ function gambarBingkai(sekarang: number) {
     bingkaiSiap = false;
   }
   const cermin = S.cermin;
+  const lensa = lensaMeme(S.meme);
   const adaRVFC = 'requestVideoFrameCallback' in v;
   // Halaman tersembunyi: penanda frame video ikut dihentikan browser → anggap ada frame baru ±30 kali per detik.
   let baru = (adaRVFC && !document.hidden ? frameBaru : true) || !bingkaiSiap;
@@ -890,7 +894,7 @@ function gambarBingkai(sekarang: number) {
     }
 
     // 2) Pemisah baju/rambut & pose (bergiliran supaya ringan).
-    const perluPemisah = pemisah && (S.baju.jenis !== 'asli' || S.rambut.id || S.latar !== 'asli');
+    const perluPemisah = pemisah && (S.baju.jenis !== 'asli' || S.rambut.id || S.latar !== 'asli' || !!lensa?.rambut);
     const perluPose = pose && S.baju.jenis === 'kostum';
     if (perluPemisah || perluPose) {
       const skala = 256 / Math.max(W, H);
@@ -927,25 +931,32 @@ function gambarBingkai(sekarang: number) {
 
   // 3) Ekspresi: kumpulkan dorongan piksel, efek, rona, getaran.
   const presetAktif = campur.langkah(dt);
+  // Filter Meme bisa membawa ekspresinya sendiri (Prank Nangis) — selalu tarik-dorong, bukan lewat AI Nyata.
+  const presetLensa = lensa?.ekspresi ? PRESET.find((p) => p.id === lensa.ekspresi) : undefined;
+  const daftarPreset = presetLensa ? [...presetAktif, [presetLensa, 1] as (typeof presetAktif)[number]] : presetAktif;
   const aiHidup = S.aiNyata && !!murid;
-  const cantikHidup = adaCantik(S.cantik.nilai);
+  const nilaiCantik = gabungCantik(S.cantik.nilai, lensa);
+  const cantikHidup = adaCantik(nilaiCantik);
+  const perluKulit = !!lensa?.kulit || S.stiker.includes('botak');
   const dorongan: Dorongan[] = [];
   const rona: DataRona[] = [];
   const efekPerWajah: Map<EfekId, number>[] = [];
   let getar = 0;
   for (const j of wajahTerlihat) {
+    if (perluKulit && (!j.data.has('warnaKulit') || (baru && nomorFrame % 6 === 0))) catatKulit(j, W, cermin);
     const efek = new Map<EfekId, number>();
     let ronaTerkuat: { r: Rona; k: number } | null = null;
-    for (const [p, bobot] of presetAktif) {
+    for (const [p, bobot] of daftarPreset) {
       if (p.id === 'normal') continue;
-      if (!(aiHidup && PETA_AI[p.id])) dorongan.push(...doronganPreset(p, bobot, j, S.kekuatan, waktu));
+      if (!(aiHidup && PETA_AI[p.id] && p !== presetLensa)) dorongan.push(...doronganPreset(p, bobot, j, S.kekuatan, waktu));
       const info = p.otomatis ? efekOtomatis(j) : { efek: p.efek, rona: p.rona, getar: p.getar ?? 0 };
       for (const e of info.efek) efek.set(e, Math.max(efek.get(e) ?? 0, bobot));
       if (info.rona && (!ronaTerkuat || info.rona.kuat * bobot > ronaTerkuat.k)) ronaTerkuat = { r: info.rona, k: info.rona.kuat * bobot };
       getar = Math.max(getar, info.getar * bobot);
     }
-    if (cantikHidup) dorongan.push(...doronganCantik(j, S.cantik.nilai, waktu));
+    if (cantikHidup) dorongan.push(...doronganCantik(j, nilaiCantik, waktu));
     if (S.lucu !== 'asli') dorongan.push(...doronganLucu(j, S.lucu, 1, waktu));
+    if (lensa) dorongan.push(...doronganMeme(j, lensa, waktu));
     efekPerWajah.push(efek);
     if (ronaTerkuat) {
       const f = j.bingkai;
@@ -1013,9 +1024,9 @@ function gambarBingkai(sekarang: number) {
   }
 
   // 7) Masker kulit & riasan (koordinat layar) — digambar ulang hanya bila frame/pengaturan berubah.
-  const n = S.cantik.nilai;
+  const n = nilaiCantik;
   const kulitHidup = cantikHidup && (n.halus > 0 || n.cerah > 0) && wajahTerlihat.length > 0;
-  const riasan = RIASAN.find((r) => r.id === S.riasan);
+  const riasan = lensa?.riasan ?? RIASAN.find((r) => r.id === S.riasan);
   const riasHidup = !!riasan && riasan.id !== 'tanpa' && wajahTerlihat.length > 0;
   const kunci = `${kulitHidup}|${riasHidup && riasan!.id}|${W}x${H}`;
   if ((kulitHidup || riasHidup) && (baru || kunci !== kunciMasker)) {
@@ -1057,7 +1068,9 @@ function gambarBingkai(sekarang: number) {
       rataL: rataLBaju,
       bingkai: bingkaiMotif,
     },
-    rambut: { mode: S.rambut.id ? (S.rambut.pelangi ? 2 : 1) : 0, warna: hex(S.rambut.warna), rataL: rataLRambut },
+    rambut: lensa?.rambut
+      ? { mode: 1, warna: hex(lensa.rambut), rataL: rataLRambut }
+      : { mode: S.rambut.id ? (S.rambut.pelangi ? 2 : 1) : 0, warna: hex(S.rambut.warna), rataL: rataLRambut },
     rona,
     adaKostum: adaKostumDalam,
     klipKostum: 1,
@@ -1069,15 +1082,24 @@ function gambarBingkai(sekarang: number) {
     filter: filter && filter.no >= 0 ? { no: filter.no, kuat: S.kuatFilter } : null,
   });
 
-  // 8) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + stiker + efek + kejutan + tanda air.
+  // 8) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + meme + stiker + efek + kejutan + tanda air.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const amp = Math.max(getar * 0.012 * Math.min(1.5, S.kekuatan), panggung.getar() * 0.02) * Math.min(W, H);
+  const amp =
+    Math.max(getar * 0.012 * Math.min(1.5, S.kekuatan), panggung.getar() * 0.02, getarMeme(wajahTerlihat, S.meme, waktu) * 0.02) * Math.min(W, H);
   if (amp > 0.5) {
     const dx = (Math.random() * 2 - 1) * amp;
     const dy = (Math.random() * 2 - 1) * amp;
     ctx.translate(W / 2 + dx, H / 2 + dy);
     ctx.scale(1.03, 1.03);
     ctx.translate(-W / 2, -H / 2);
+  }
+  // Zoom Dramatis memperbesar gambar & tempelan wajah; kejutan layar penuh tetap utuh di atasnya.
+  const zoom = layarMeme.zoom(S.meme, wajahTerlihat, waktu, W, H);
+  ctx.save();
+  if (zoom) {
+    ctx.translate(zoom.tx, zoom.ty);
+    ctx.scale(zoom.k, zoom.k);
+    ctx.translate(-zoom.x, -zoom.y);
   }
   ctx.drawImage(pengolah.kanvas, 0, 0, W, H);
   if (kostum?.luar && badan) {
@@ -1086,10 +1108,16 @@ function gambarBingkai(sekarang: number) {
     kostum.luar(ctx, waktu);
     ctx.restore();
   }
-  if (S.stiker.length) wajahTerlihat.forEach((j) => gambarAksesoris(ctx, j, S.stiker, waktu, dt));
+  if (lensa) wajahTerlihat.forEach((j) => gambarMemeBawah(ctx, j, S.meme, waktu));
+  const stiker = lensa?.aksesoris ? [...S.stiker, ...lensa.aksesoris] : S.stiker;
+  if (stiker.length) wajahTerlihat.forEach((j) => gambarAksesoris(ctx, j, stiker, waktu, dt));
   wajahTerlihat.forEach((j, i) => gambarEfekWajah(ctx, j, efekPerWajah[i], waktu, dt));
+  if (lensa) wajahTerlihat.forEach((j) => gambarMemeAtas(ctx, j, S.meme, waktu, dt, W, H));
+  ctx.restore();
+  if (zoom) layarMeme.drama(ctx, W, H, waktu);
   panggung.gambar(ctx, W, H, wajahTerlihat, waktu, dt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layarMeme.scan(ctx, S.meme, W, H, waktu);
   gambarTandaAir(W, H);
   perbaruiPetunjuk(waktu);
   perbaruiLencanaRekam();
@@ -1276,6 +1304,8 @@ interface ItemChip {
   emoji?: string;
   warna?: string;
   pelangi?: boolean;
+  /** Lencana kecil di pojok tombol (mis. "VIRAL"). */
+  lencana?: string;
 }
 
 /**
@@ -1308,6 +1338,12 @@ function isiCarousel(
     nm.className = 'nm';
     nm.textContent = it.nama;
     b.append(ikon, nm);
+    if (it.lencana) {
+      const l = document.createElement('span');
+      l.className = 'lencana';
+      l.textContent = it.lencana;
+      b.append(l);
+    }
     b.addEventListener('click', () => {
       if (mode === 'satu') tandai(wadah, [it.id]);
       pilih(it.id, b);
@@ -1340,6 +1376,8 @@ function tandaiSemua() {
   tandai($('#daftar-stiker'), S.sub.stiker === 'lucu' ? [S.lucu] : S.stiker.length ? S.stiker : ['lepas']);
   if (S.sub.kejutan !== 'kejutan') tandai($('#daftar-kejutan'), [...(S.sub.kejutan === 'suasana' ? panggung.suasana : panggung.gerak)]);
   tandai($('#daftar-latar'), [S.latar]);
+  tandai($('#daftar-meme'), [S.meme]);
+  perbaruiCatatanMeme();
 }
 
 const keChip = (x: { id: string; nama: string; emoji: string }): ItemChip => ({ id: x.id, nama: x.nama, emoji: x.emoji });
@@ -1448,7 +1486,7 @@ function bangunStiker() {
       aturStiker(id);
       tandai(wadah, aktif());
     }, 'banyak');
-    $('#catatan-stiker').textContent = 'Bisa digabung: satu di kepala, satu di mata, satu di wajah. Ketuk lagi untuk melepas.';
+    $('#catatan-stiker').textContent = 'Bisa digabung: satu per bagian (kepala, mata, wajah, telinga, leher). Ketuk lagi untuk melepas.';
   } else {
     isiCarousel(wadah, LUCU.map(keChip), S.lucu, (id) => (S.lucu = id));
     $('#catatan-stiker').textContent = 'Wajah Lucu bisa digabung dengan ekspresi, Cantik, dan stiker.';
@@ -1468,6 +1506,50 @@ function aturStiker(id: string) {
   const grup = AKSESORIS.find((a) => a.id === id)?.grup;
   if (!grup) return;
   S.stiker = [...S.stiker.filter((x) => AKSESORIS.find((a) => a.id === x)?.grup !== grup), id];
+}
+
+// ---------- Filter Meme ----------
+
+const layarMeme = new LayarMeme();
+
+function bangunMeme() {
+  isiCarousel($('#daftar-meme'), MEME.map((l) => ({ ...keChip(l), lencana: l.lencana })), S.meme, (id) => pilihMeme(id));
+  perbaruiCatatanMeme();
+}
+
+function perbaruiCatatanMeme() {
+  $('#catatan-meme').textContent = MEME.find((l) => l.id === S.meme)?.petunjuk ?? '';
+}
+
+/** Nyalakan filter meme; memilih yang sedang menyala = ulang animasinya (kacamata jatuh lagi, scan dari atas). */
+function pilihMeme(id: string) {
+  const l = MEME.find((x) => x.id === id);
+  if (!l) return;
+  S.meme = id;
+  layarMeme.ulang();
+  if (l.riasan || l.cantik) cekShaderLengkap(true);
+  if (l.rambut) void pastikanPemisah();
+  perbaruiCatatanMeme();
+}
+
+// Warna kulit wajah (kepala botak, kelopak mata boneka, lelehan): rata-rata beberapa titik dahi & pipi dari video asli.
+const kanvasSampel = document.createElement('canvas');
+kanvasSampel.width = 20;
+kanvasSampel.height = 4;
+const ctxSampel = kanvasSampel.getContext('2d', { willReadFrequently: true })!;
+
+function catatKulit(j: JejakWajah, W: number, cermin: boolean) {
+  const r = Math.max(2, j.bingkai.s * 0.025);
+  [151, 108, 337, 50, 280].forEach((i, n) => {
+    const t = j.titik[i];
+    ctxSampel.drawImage(kanvasBingkai, (cermin ? W - t.x : t.x) - r, t.y - r, 2 * r, 2 * r, n * 4, 0, 4, 4);
+  });
+  const d = ctxSampel.getImageData(0, 0, 20, 4).data;
+  const jumlah = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) jumlah[k] += d[i + k];
+  const baru = jumlah.map((x) => x / (d.length / 4));
+  const lama = j.data.get('warnaKulit') as number[] | undefined;
+  j.data.set('warnaKulit', lama ? lama.map((c, k) => c + (baru[k] - c) * 0.3) : baru);
 }
 
 // ---------- Kejutan ----------
@@ -1848,6 +1930,7 @@ function laporKeadaan() {
     filter: S.filter,
     stiker: [...S.stiker],
     lucu: S.lucu,
+    meme: S.meme,
     suasana: [...panggung.suasana],
     gerak: [...panggung.gerak],
     ucapan: S.ucapan,
@@ -1902,6 +1985,9 @@ function terapkanPerintah(p: Perintah) {
     case 'lucu':
       if (LUCU.some((l) => l.id === p.id)) S.lucu = p.id;
       break;
+    case 'meme':
+      pilihMeme(p.id);
+      break;
     case 'kejutan':
       picuKejutan(p.id, p.teks);
       break;
@@ -1926,7 +2012,7 @@ saluran?.addEventListener('message', (e: MessageEvent<Perintah | Keadaan>) => {
 });
 
 // Pintasan keyboard: 0–9 ekspresi, ←/→ ganti ekspresi, Q–P kejutan, X hentikan kejutan, [ ] filter, B cantik,
-// A AI Nyata, G layar hijau, S siaran, F layar penuh, H bantuan.
+// M filter meme berikutnya, A AI Nyata, G layar hijau, S siaran, F layar penuh, H bantuan.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const target = e.target as HTMLElement;
@@ -1959,6 +2045,11 @@ function tanganiTombol(kunci: string): boolean {
     if (item) picuKejutan(item.id);
   } else if (k === 'x') panggung.hapusSemua();
   else if (k === 'c') kameraBerikutnya();
+  else if (k === 'm') {
+    const l = MEME[(MEME.findIndex((x) => x.id === S.meme) + 1) % MEME.length];
+    pilihMeme(l.id);
+    if (!S.siaran) toast(`Meme: ${l.nama}`);
+  }
   else if (k === '[' || k === ']') {
     const i = FILTER.findIndex((f) => f.id === S.filter);
     const f = FILTER[(i + (k === ']' ? 1 : FILTER.length - 1)) % FILTER.length];
@@ -2051,6 +2142,7 @@ bangunEkspresi();
 bangunCantik();
 bangunFilter();
 bangunStiker();
+bangunMeme();
 bangunKejutan();
 bangunLatar();
 bangunBaju();

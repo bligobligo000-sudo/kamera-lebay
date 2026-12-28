@@ -20,8 +20,9 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 | Cantik | kulit halus, cerah, tirus, mata besar, hidung ramping, dagu V — 4 preset + penggeser sendiri (diingat di perangkat) |
 | Riasan | 7 gaya: natural, nude, ala Korea (bibir gradasi), pink manis, pesta, bold plum, gotik — lipstik, perona, eyeshadow, eyeliner, alis |
 | Filter | 13 filter warna (Film Lama, Sinematik, Pop Art, TV Jadul, Mimpi, …) + penggeser kekuatan |
-| Stiker | aksesoris kepala, kacamata, dan wajah yang bisa digabung (satu per bagian) |
+| Stiker | aksesoris kepala, kacamata, wajah, headphone, syal bulu, kepala botak, wig badut, antena — bisa digabung (satu per bagian) |
 | Wajah Lucu | kepala besar, wajah mungil, mata alien, hidung jambu, bibir dower, pipi tembem, lonjong, gepeng |
+| Meme | 18 filter sekali ketuk (paket bentuk wajah + riasan + aksesoris + efek gerak): **Gaya Prikitiw** (tren riasan Desember 2026: bald cap pirang, mata smoky, bibir gelap, headphone, syal pink, tulisan PRIKITIWW!/FREEKITIWW!! saat mangap), Prank Nangis, Botak Licin, Kepala Kentang, Muka Emoji (ikut kedip/senyum/mangap), Mata Melotot (bola mata boneka berfisika), Wajah Bayi, Jadi Kakek, Badut, Alien Hijau, Zombi, Kacamata Santuy (kacamata piksel jatuh), Mata Laser, Wajah Meleleh, Mulut Raksasa, Disensor, Zoom Dramatis, Scan Waktu — tombol <kbd>M</kbd> & Remote. Semua digambar sendiri; wajah tetap wajah pemakai (bukan tukar wajah) |
 | Kejutan | animasi ala hadiah siaran langsung (tombol Q–P) termasuk ucapan terima kasih bernama; **Suasana** (salju, kelopak, dll.); **Gerak** (efek dipicu buka mulut, monyong, kedip, senyum) |
 | Output Video | tombol **📺 Output**: jendela output bersih (`output.html`) untuk Window Capture di TikTok LIVE Studio/OBS — jendela itu juga menggerakkan pengolahan saat jendela utama tertutup; Mode Siaran; rekam |
 | Latar | buram lembut/kuat, 9 latar buatan (studio, senja, kamar pink, kota malam, galaksi, panggung, langit, neon retro, mewah), foto sendiri, layar hijau/biru/hitam |

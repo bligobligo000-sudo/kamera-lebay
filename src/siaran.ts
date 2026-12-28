@@ -69,6 +69,7 @@ export type Perintah =
   /** Pasang/lepas satu stiker; id 'lepas' = lepas semua. */
   | { aksi: 'stiker'; id: string }
   | { aksi: 'lucu'; id: string }
+  | { aksi: 'meme'; id: string }
   /** Animasi sekali tampil; id 'hapus' = hentikan semua. */
   | { aksi: 'kejutan'; id: string; teks?: string }
   | { aksi: 'suasana'; id: string }
@@ -93,6 +94,7 @@ export interface Keadaan {
   filter: string;
   stiker: string[];
   lucu: string;
+  meme: string;
   suasana: string[];
   gerak: string[];
   ucapan: string;
