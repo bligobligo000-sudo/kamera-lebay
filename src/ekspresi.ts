@@ -198,7 +198,7 @@ export interface Dorongan {
 }
 
 /** Ubah satu titik kendali menjadi dorongan piksel (dengan batas aman supaya gambar tidak terlipat). */
-function keDorongan(tk: TitikKendali, f: BingkaiWajah, p: JejakWajah['titik'], kuat: number, waktu: number): Dorongan {
+export function keDorongan(tk: TitikKendali, f: BingkaiWajah, p: JejakWajah['titik'], kuat: number, waktu: number): Dorongan {
   const jangkar = rataTitik(p, tk.idx);
   // Sisi kiri/kanan dibandingkan dengan garis tengah hidung (bukan pusat siluet) supaya tidak tertukar saat menoleh.
   const tengah = keLokal(f, rataTitik(p, GARIS_TENGAH)).a;

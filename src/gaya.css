@@ -247,12 +247,28 @@ button {
   padding: 7px 4px;
 }
 
+/* Tab banyak: digulir ke samping di HP. */
+.tab {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab::-webkit-scrollbar {
+  display: none;
+}
+
+.tab button {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  white-space: nowrap;
+}
+
 .tab-studio {
-  flex: 1;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
   border-radius: 12px;
-  padding: 7px 4px;
+  padding: 7px 12px;
   font-weight: 800;
   font-size: 15px;
   color: var(--kuning);
@@ -427,6 +443,64 @@ button {
   margin: 2px 18px 0;
   font-size: 12.5px;
   color: var(--abu);
+}
+
+/* Penggeser kecil Mode Cantik (2 kolom). */
+.kisi-geser {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 14px;
+  padding: 0 18px;
+}
+
+.geser-mini {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--abu);
+  min-width: 0;
+}
+
+.geser-mini input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--pink);
+}
+
+.isian {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 18px 0;
+  font-size: 14px;
+  color: var(--abu);
+}
+
+.isian input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--garis);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--teks);
+  font: inherit;
+  font-size: 14px;
+}
+
+.chip.ditekan {
+  animation: tekan 0.45s ease-out;
+}
+
+@keyframes tekan {
+  0% {
+    background: rgba(255, 210, 63, 0.45);
+    transform: scale(0.9);
+  }
+  100% {
+    background: rgba(255, 255, 255, 0.05);
+    transform: scale(1);
+  }
 }
 
 .kontrol {
@@ -724,6 +798,11 @@ button {
   }
 
   .carousel {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .tab {
     flex-wrap: wrap;
     overflow: visible;
   }

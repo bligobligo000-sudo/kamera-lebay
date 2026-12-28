@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Remote — Kamera Lebay</title>
-    <meta name="description" content="Pengendali Mode Siaran Kamera Lebay: ganti ekspresi, baju, rambut, dan layar hijau tanpa mengganggu tampilan yang ditangkap OBS." />
+    <meta name="description" content="Pengendali Mode Siaran Kamera Lebay: ganti ekspresi, cantik, filter, stiker, latar, putar kejutan, dan lainnya tanpa mengganggu tampilan yang ditangkap OBS." />
     <meta name="theme-color" content="#120d1d" />
     <link rel="icon" href="ikon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,6 +30,30 @@
           <input type="range" id="r-kekuatan" min="0.5" max="2" step="0.1" value="1" />
           <output id="r-kekuatan-nilai">1,0×</output>
         </label>
+      </section>
+      <section class="kartu">
+        <h2>🎉 Kejutan</h2>
+        <label class="isian">
+          <span>Ucapan</span>
+          <input type="text" id="r-ucapan" maxlength="40" placeholder="Terima kasih!" autocomplete="off" />
+        </label>
+        <div id="r-kejutan" class="kisi-pilihan"></div>
+      </section>
+      <section class="kartu">
+        <h2>❄️ Suasana & Gerak</h2>
+        <div id="r-suasana" class="kisi-pilihan"></div>
+      </section>
+      <section class="kartu">
+        <h2>💄 Cantik & Riasan</h2>
+        <div id="r-cantik" class="kisi-pilihan"></div>
+      </section>
+      <section class="kartu">
+        <h2>🎨 Filter</h2>
+        <div id="r-filter" class="kisi-pilihan"></div>
+      </section>
+      <section class="kartu">
+        <h2>👑 Stiker & Wajah Lucu</h2>
+        <div id="r-stiker" class="kisi-pilihan"></div>
       </section>
       <section class="kartu">
         <h2>🎬 Latar</h2>

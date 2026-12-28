@@ -1,5 +1,5 @@
 import './gaya.css';
-import type { FaceLandmarker, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
+import type { FaceLandmarker, FaceLandmarkerResult, ImageSegmenter, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { CapWaktu, muatPendeteksiPose, muatPemisahBaju, muatPendeteksiWajah } from './vision';
 import { PelacakWajah, T, keDunia, sudutBingkai, type JejakWajah } from './wajah';
 import { PRESET, PencampurPreset, doronganPreset, efekOtomatis, type Dorongan, type Rona } from './ekspresi';
@@ -15,10 +15,27 @@ import {
   terapkanBingkaiBadan,
   type BingkaiBadan,
 } from './baju';
-import { Pengolah, type DataRona } from './renderer';
+import { Pengolah, type DataRender, type DataRona } from './renderer';
 import { Perekam, bagikanBlob, bisaBagikan, bisaMerekam, ekstensiDari, namaBerkas, unduhBlob } from './rekam';
-import { LATAR, URUTAN_LATAR, bukaSaluran, type Keadaan, type Latar, type Perintah } from './siaran';
+import { DAFTAR_LATAR, LATAR, URUTAN_LATAR, bukaSaluran, type Keadaan, type Latar, type Perintah } from './siaran';
 import { MuridAI, PETA_AI, UKURAN_AI, selaraskan, type Selaras } from './murid';
+import {
+  KUNCI_CANTIK,
+  LABEL_CANTIK,
+  LUCU,
+  PRESET_CANTIK,
+  RIASAN,
+  adaCantik,
+  doronganCantik,
+  doronganLucu,
+  gambarMaskerKulit,
+  gambarRiasan,
+  lodKulit,
+  type NilaiCantik,
+} from './cantik';
+import { FILTER } from './filter';
+import { AKSESORIS, gambarAksesoris } from './aksesoris';
+import { GERAK, KEJUTAN, PanggungKejutan, SUASANA } from './kejutan';
 
 const $ = <E extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as E;
 
@@ -46,8 +63,32 @@ const S = {
   latar: 'asli' as Latar,
   /** AI Nyata: ekspresi realistis oleh AI kecil di perangkat (bukan tarik-dorong kartun). */
   aiNyata: false,
+  /** Mode Cantik: preset terpilih ('kustom' bila penggeser diubah sendiri) & nilainya. Diingat di perangkat. */
+  cantik: { preset: bacaSimpanan('cantik', 'mati'), nilai: bacaNilaiCantik() },
+  /** Preset cantik terakhir yang menyala, untuk tombol B. */
+  cantikTerakhir: bacaSimpanan('cantik-terakhir', 'natural'),
+  riasan: bacaSimpanan('riasan', 'tanpa'),
+  filter: bacaSimpanan('filter', 'asli'),
+  kuatFilter: Math.min(1, Math.max(0.1, Number(bacaSimpanan('kuat-filter', '0.8')) || 0.8)),
+  stiker: [] as string[],
+  lucu: 'asli',
+  ucapan: bacaSimpanan('ucapan', ''),
+  sub: { cantik: 'cantik', stiker: 'aksesoris', kejutan: 'kejutan' } as Record<string, string>,
 };
 if (!KUALITAS[S.kualitas]) S.kualitas = 'normal';
+if (!RIASAN.some((r) => r.id === S.riasan)) S.riasan = 'tanpa';
+if (!FILTER.some((f) => f.id === S.filter)) S.filter = 'asli';
+
+function bacaNilaiCantik(): NilaiCantik {
+  const dasar = { ...PRESET_CANTIK[0].nilai };
+  try {
+    const simpan = JSON.parse(bacaSimpanan('cantik-nilai', '{}')) as Partial<NilaiCantik>;
+    for (const k of KUNCI_CANTIK) if (typeof simpan[k] === 'number') dasar[k] = Math.min(1, Math.max(0, simpan[k]!));
+  } catch {
+    /* rusak: pakai bawaan */
+  }
+  return dasar;
+}
 
 function bacaSimpanan(kunci: string, cadangan: string) {
   try {
@@ -90,6 +131,15 @@ const ctxBingkai = kanvasBingkai.getContext('2d', { alpha: false })!;
 let bingkaiSiap = false;
 const kanvasKostum = document.createElement('canvas');
 const ctxKostum = kanvasKostum.getContext('2d')!;
+// Masker Mode Cantik & riasan: setengah ukuran layar (tepinya memang dibuat lembut).
+const SKALA_MASKER = 0.5;
+const kanvasKulit = document.createElement('canvas');
+const ctxKulit = kanvasKulit.getContext('2d')!;
+const kanvasRiasan = document.createElement('canvas');
+const ctxRiasan = kanvasRiasan.getContext('2d')!;
+let kunciMasker = '';
+let adaFotoLatar = false;
+const panggung = new PanggungKejutan();
 
 let pengolah: Pengolah | null = null;
 let galatGrafis = '';
@@ -311,8 +361,36 @@ let sudahTurunOtomatis = false;
 let tanpaWajahSejak = 0;
 /** `?debug` di alamat: angka diagnosa untuk uji otomatis (window.__kameraLebay). */
 const modeDebug = new URLSearchParams(location.search).has('debug');
-const dbg = { fps: 0, wajah: 0, badan: false, pemisah: false, rataLBaju: 0, kanvas: '', bingkai: 0, deteksi: 0, aiMs: 0, aiPerangkat: '', aiJalan: 0 };
+/**
+ * Hanya `?debug`: hasil deteksi yang disuntikkan uji otomatis (titik wajah ternormalisasi, ekspresi, masker
+ * pemisah) — dipakai di browser yang tidak bisa menjalankan MediaPipe, dengan kamera palsu berisi gambar diam.
+ */
+interface Tiruan {
+  titik: number[][][];
+  ekspresi?: Record<string, number>[];
+  masker?: { w: number; h: number; data: string };
+}
+const dbg = {
+  fps: 0, wajah: 0, badan: false, pemisah: false, rataLBaju: 0, kanvas: '', bingkai: 0, deteksi: 0, aiMs: 0, aiPerangkat: '', aiJalan: 0,
+  tiruan: null as Tiruan | null,
+};
 if (modeDebug) (window as unknown as Record<string, unknown>).__kameraLebay = dbg;
+let maskerTiruan: Tiruan['masker'] | null = null;
+
+function deteksiTiruan(t: Tiruan): Pick<FaceLandmarkerResult, 'faceLandmarks' | 'faceBlendshapes'> {
+  if (t.masker && t.masker !== maskerTiruan) {
+    maskerTiruan = t.masker;
+    pengolah?.aturMasker(Uint8Array.from(atob(t.masker.data), (c) => c.charCodeAt(0)), t.masker.w, t.masker.h);
+  }
+  return {
+    faceLandmarks: t.titik.map((w) => w.map(([x, y, z]) => ({ x, y, z, visibility: 1 }))),
+    faceBlendshapes: (t.ekspresi ?? []).map((e) => ({
+      headIndex: 0,
+      headName: '',
+      categories: Object.entries(e).map(([categoryName, score], index) => ({ index, score, categoryName, displayName: '' })),
+    })),
+  };
+}
 
 function ukurKerja(v: HTMLVideoElement) {
   // Batasi sisi terpanjang supaya HP tidak kepanasan.
@@ -441,10 +519,10 @@ function langkah(sekarang: number) {
   }
 
   // 1) Deteksi wajah (hanya saat ada frame video baru).
-  if (baru && wajah) {
+  if (baru && (wajah || dbg.tiruan)) {
     nomorFrame++;
     try {
-      const r = wajah.detectForVideo(kanvasBingkai, capWajah.berikut());
+      const r = dbg.tiruan ? deteksiTiruan(dbg.tiruan) : wajah!.detectForVideo(kanvasBingkai, capWajah.berikut());
       wajahTerlihat = pelacak.perbarui(r.faceLandmarks, r.faceBlendshapes?.map((k) => k.categories), W, H, cermin, waktu);
       hitungDeteksi++;
       dbg.deteksi++;
@@ -490,6 +568,7 @@ function langkah(sekarang: number) {
   // 3) Ekspresi: kumpulkan dorongan piksel, efek, rona, getaran.
   const presetAktif = campur.langkah(dt);
   const aiHidup = S.aiNyata && !!murid;
+  const cantikHidup = adaCantik(S.cantik.nilai);
   const dorongan: Dorongan[] = [];
   const rona: DataRona[] = [];
   const efekPerWajah: Map<EfekId, number>[] = [];
@@ -505,6 +584,8 @@ function langkah(sekarang: number) {
       if (info.rona && (!ronaTerkuat || info.rona.kuat * bobot > ronaTerkuat.k)) ronaTerkuat = { r: info.rona, k: info.rona.kuat * bobot };
       getar = Math.max(getar, info.getar * bobot);
     }
+    if (cantikHidup) dorongan.push(...doronganCantik(j, S.cantik.nilai, waktu));
+    if (S.lucu !== 'asli') dorongan.push(...doronganLucu(j, S.lucu, 1, waktu));
     efekPerWajah.push(efek);
     if (ronaTerkuat) {
       const f = j.bingkai;
@@ -571,7 +652,40 @@ function langkah(sekarang: number) {
     if (!adaBobot) aiAdaHasil = false;
   }
 
+  // 7) Masker kulit & riasan (koordinat layar) — digambar ulang hanya bila frame/pengaturan berubah.
+  const n = S.cantik.nilai;
+  const kulitHidup = cantikHidup && (n.halus > 0 || n.cerah > 0) && wajahTerlihat.length > 0;
+  const riasan = RIASAN.find((r) => r.id === S.riasan);
+  const riasHidup = !!riasan && riasan.id !== 'tanpa' && wajahTerlihat.length > 0;
+  const kunci = `${kulitHidup}|${riasHidup && riasan!.id}|${W}x${H}`;
+  if ((kulitHidup || riasHidup) && (baru || kunci !== kunciMasker)) {
+    const mw = Math.round(W * SKALA_MASKER);
+    const mh = Math.round(H * SKALA_MASKER);
+    for (const k of [kanvasKulit, kanvasRiasan]) {
+      if (k.width !== mw || k.height !== mh) {
+        k.width = mw;
+        k.height = mh;
+      }
+    }
+    if (kulitHidup) {
+      gambarMaskerKulit(ctxKulit, wajahTerlihat, SKALA_MASKER);
+      pengolah.aturKulit(kanvasKulit);
+    }
+    if (riasHidup) {
+      gambarRiasan(ctxRiasan, wajahTerlihat, riasan!, SKALA_MASKER);
+      pengolah.aturRiasan(kanvasRiasan);
+    }
+  }
+  kunciMasker = kunci;
+
   const mau = S.baju.jenis;
+  const infoLatar = LATAR[S.latar];
+  const filter = FILTER.find((f) => f.id === S.filter);
+  const sTerbesar = Math.max(0, ...wajahTerlihat.map((j) => j.bingkai.s));
+  let latarV: DataRender['latarV'] = null;
+  if (infoLatar.buram) latarV = { mode: 1, no: 0, lod: infoLatar.buram + Math.log2(Math.max(W, H) / 1280) };
+  else if (infoLatar.buatan !== undefined) latarV = { mode: 2, no: infoLatar.buatan, lod: 0 };
+  else if (infoLatar.foto && adaFotoLatar) latarV = { mode: 3, no: 0, lod: 0 };
   pengolah.gambar(kanvasBingkai, {
     cermin,
     waktu,
@@ -587,13 +701,17 @@ function langkah(sekarang: number) {
     rona,
     adaKostum: adaKostumDalam,
     klipKostum: 1,
-    latar: LATAR[S.latar].warna,
+    latar: infoLatar.warna ?? null,
     ai: selarasAI,
+    cantik: kulitHidup ? { halus: n.halus, cerah: n.cerah, lod: lodKulit(sTerbesar) } : null,
+    rias: riasHidup,
+    latarV,
+    filter: filter && filter.no >= 0 ? { no: filter.no, kuat: S.kuatFilter } : null,
   });
 
-  // 6) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + efek + tanda air.
+  // 8) Susun hasil akhir di kanvas 2D: gambar olahan + kostum luar + stiker + efek + kejutan + tanda air.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const amp = getar * 0.012 * Math.min(W, H) * Math.min(1.5, S.kekuatan);
+  const amp = Math.max(getar * 0.012 * Math.min(1.5, S.kekuatan), panggung.getar() * 0.02) * Math.min(W, H);
   if (amp > 0.5) {
     const dx = (Math.random() * 2 - 1) * amp;
     const dy = (Math.random() * 2 - 1) * amp;
@@ -608,7 +726,9 @@ function langkah(sekarang: number) {
     kostum.luar(ctx, waktu);
     ctx.restore();
   }
+  if (S.stiker.length) wajahTerlihat.forEach((j) => gambarAksesoris(ctx, j, S.stiker, waktu, dt));
   wajahTerlihat.forEach((j, i) => gambarEfekWajah(ctx, j, efekPerWajah[i], waktu, dt));
+  panggung.gambar(ctx, W, H, wajahTerlihat, waktu, dt);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   gambarTandaAir(W, H);
   perbaruiPetunjuk(waktu);
@@ -791,14 +911,24 @@ interface ItemChip {
   pelangi?: boolean;
 }
 
-function isiCarousel(wadah: HTMLElement, item: ItemChip[], aktif: string, pilih: (id: string, el: HTMLButtonElement) => void) {
+/**
+ * Daftar pilihan bergulir. mode 'satu' = satu pilihan aktif; 'banyak' = pemanggil mengatur sendiri tanda aktifnya
+ * (lewat `tandai`); 'tekan' = tombol sekali tekan tanpa tanda aktif (kejutan).
+ */
+function isiCarousel(
+  wadah: HTMLElement,
+  item: ItemChip[],
+  aktif: string | readonly string[],
+  pilih: (id: string, el: HTMLButtonElement) => void,
+  mode: 'satu' | 'banyak' | 'tekan' = 'satu',
+) {
   wadah.innerHTML = '';
   for (const it of item) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'chip';
     b.dataset.id = it.id;
-    b.setAttribute('aria-pressed', String(it.id === aktif));
+    b.setAttribute('aria-pressed', String(mode !== 'tekan' && (typeof aktif === 'string' ? it.id === aktif : aktif.includes(it.id))));
     const ikon = document.createElement('span');
     if (it.warna) {
       ikon.className = 'bulat';
@@ -812,14 +942,256 @@ function isiCarousel(wadah: HTMLElement, item: ItemChip[], aktif: string, pilih:
     nm.textContent = it.nama;
     b.append(ikon, nm);
     b.addEventListener('click', () => {
-      wadah.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
-      b.setAttribute('aria-pressed', 'true');
+      if (mode === 'satu') tandai(wadah, [it.id]);
       pilih(it.id, b);
+      if (mode === 'tekan') {
+        b.classList.remove('ditekan');
+        void b.offsetWidth;
+        b.classList.add('ditekan');
+      }
       laporKeadaan();
     });
     wadah.appendChild(b);
   }
 }
+
+function tandai(wadah: HTMLElement, aktif: readonly string[]) {
+  wadah.querySelectorAll<HTMLButtonElement>('.chip').forEach((c) => c.setAttribute('aria-pressed', String(aktif.includes(c.dataset.id!))));
+}
+
+function tandaiSub(grup: string) {
+  document
+    .querySelectorAll<HTMLButtonElement>(`[data-grup-sub="${grup}"] [data-sub-id]`)
+    .forEach((b) => b.setAttribute('aria-selected', String(b.dataset.subId === S.sub[grup])));
+}
+
+/** Samakan tanda aktif semua daftar dengan keadaan (setelah perintah dari keyboard/Remote) tanpa membangun ulang. */
+function tandaiSemua() {
+  tandai($('#daftar-ekspresi'), [campur.aktif]);
+  tandai($('#daftar-cantik'), [S.sub.cantik === 'cantik' ? S.cantik.preset : S.riasan]);
+  tandai($('#daftar-filter'), [S.filter]);
+  tandai($('#daftar-stiker'), S.sub.stiker === 'lucu' ? [S.lucu] : S.stiker.length ? S.stiker : ['lepas']);
+  if (S.sub.kejutan !== 'kejutan') tandai($('#daftar-kejutan'), [...(S.sub.kejutan === 'suasana' ? panggung.suasana : panggung.gerak)]);
+  tandai($('#daftar-latar'), [S.latar]);
+}
+
+const keChip = (x: { id: string; nama: string; emoji: string }): ItemChip => ({ id: x.id, nama: x.nama, emoji: x.emoji });
+const rgbCss = (w: readonly number[]) => `rgb(${w.map((c) => Math.round(c * 255)).join(',')})`;
+const balik = (kumpulan: Set<string>, id: string) => (kumpulan.has(id) ? kumpulan.delete(id) : kumpulan.add(id));
+
+// ---------- Cantik & riasan ----------
+
+function bangunCantik() {
+  tandaiSub('cantik');
+  const cantik = S.sub.cantik === 'cantik';
+  $('#geser-cantik').hidden = !cantik;
+  if (cantik) {
+    isiCarousel($('#daftar-cantik'), PRESET_CANTIK.map(keChip), S.cantik.preset, (id) => pilihCantik(id));
+    bangunGeserCantik();
+  } else isiCarousel($('#daftar-cantik'), RIASAN.map(keChip), S.riasan, (id) => pilihRiasan(id));
+}
+
+/** Perangkat yang hanya sanggup shader dasar diberi tahu sekali saat memilih efek yang butuh shader lengkap. */
+let sudahPesanDasar = false;
+function cekShaderLengkap(dipakai: boolean) {
+  if (!dipakai || !pengolah || pengolah.lengkap || sudahPesanDasar) return;
+  sudahPesanDasar = true;
+  toast('Kartu grafis perangkat ini belum sanggup efek Cantik, Riasan, Filter, dan Latar. Efek lain tetap bisa dipakai.', 5000);
+}
+
+function pilihCantik(id: string) {
+  const p = PRESET_CANTIK.find((x) => x.id === id);
+  if (!p) return;
+  cekShaderLengkap(id !== 'mati');
+  S.cantik.preset = id;
+  S.cantik.nilai = { ...p.nilai };
+  if (id !== 'mati') {
+    S.cantikTerakhir = id;
+    tulisSimpanan('cantik-terakhir', id);
+  }
+  simpanCantik();
+  if (S.sub.cantik === 'cantik') bangunGeserCantik();
+}
+
+function simpanCantik() {
+  tulisSimpanan('cantik', S.cantik.preset);
+  tulisSimpanan('cantik-nilai', JSON.stringify(S.cantik.nilai));
+}
+
+function bangunGeserCantik() {
+  $('#geser-cantik').replaceChildren(
+    ...KUNCI_CANTIK.map((k) => {
+      const label = document.createElement('label');
+      label.className = 'geser-mini';
+      const nama = document.createElement('span');
+      nama.textContent = LABEL_CANTIK[k];
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'range', min: '0', max: '1', step: '0.05', value: String(S.cantik.nilai[k]) });
+      input.addEventListener('input', () => {
+        S.cantik.nilai[k] = Number(input.value);
+        S.cantik.preset = 'kustom';
+        tandai($('#daftar-cantik'), []);
+        simpanCantik();
+        laporKeadaan();
+      });
+      label.append(nama, input);
+      return label;
+    }),
+  );
+}
+
+function pilihRiasan(id: string) {
+  if (!RIASAN.some((r) => r.id === id)) return;
+  cekShaderLengkap(id !== 'tanpa');
+  S.riasan = id;
+  tulisSimpanan('riasan', id);
+}
+
+// ---------- Filter ----------
+
+function bangunFilter() {
+  isiCarousel($('#daftar-filter'), FILTER.map(keChip), S.filter, (id) => pilihFilter(id));
+}
+
+function pilihFilter(id: string) {
+  if (!FILTER.some((f) => f.id === id)) return;
+  cekShaderLengkap(id !== 'asli');
+  S.filter = id;
+  tulisSimpanan('filter', id);
+}
+
+const geserFilter = $<HTMLInputElement>('#kuat-filter');
+geserFilter.value = String(S.kuatFilter);
+$('#nilai-kuat-filter').textContent = `${Math.round(S.kuatFilter * 100)}%`;
+geserFilter.addEventListener('input', () => {
+  S.kuatFilter = Number(geserFilter.value);
+  $('#nilai-kuat-filter').textContent = `${Math.round(S.kuatFilter * 100)}%`;
+  tulisSimpanan('kuat-filter', String(S.kuatFilter));
+});
+
+// ---------- Stiker & Wajah Lucu ----------
+
+function bangunStiker() {
+  tandaiSub('stiker');
+  const wadah = $('#daftar-stiker');
+  if (S.sub.stiker === 'aksesoris') {
+    const lepas: ItemChip = { id: 'lepas', nama: 'Lepas Semua', emoji: '🚫' };
+    const aktif = () => (S.stiker.length ? S.stiker : ['lepas']);
+    isiCarousel(wadah, [lepas, ...AKSESORIS.map(keChip)], aktif(), (id) => {
+      aturStiker(id);
+      tandai(wadah, aktif());
+    }, 'banyak');
+    $('#catatan-stiker').textContent = 'Bisa digabung: satu di kepala, satu di mata, satu di wajah. Ketuk lagi untuk melepas.';
+  } else {
+    isiCarousel(wadah, LUCU.map(keChip), S.lucu, (id) => (S.lucu = id));
+    $('#catatan-stiker').textContent = 'Wajah Lucu bisa digabung dengan ekspresi, Cantik, dan stiker.';
+  }
+}
+
+/** Pasang/lepas stiker; satu stiker per bagian (kepala/mata/wajah). */
+function aturStiker(id: string) {
+  if (id === 'lepas') {
+    S.stiker = [];
+    return;
+  }
+  if (S.stiker.includes(id)) {
+    S.stiker = S.stiker.filter((x) => x !== id);
+    return;
+  }
+  const grup = AKSESORIS.find((a) => a.id === id)?.grup;
+  if (!grup) return;
+  S.stiker = [...S.stiker.filter((x) => AKSESORIS.find((a) => a.id === x)?.grup !== grup), id];
+}
+
+// ---------- Kejutan ----------
+
+const TOMBOL_KEJUTAN = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
+
+function bangunKejutan() {
+  tandaiSub('kejutan');
+  const sub = S.sub.kejutan;
+  const wadah = $('#daftar-kejutan');
+  $('#baris-ucapan').hidden = sub !== 'kejutan';
+  if (sub === 'kejutan') {
+    const item = KEJUTAN.map((k, i) => ({ ...keChip(k), nama: i < TOMBOL_KEJUTAN.length ? `${k.nama} (${TOMBOL_KEJUTAN[i].toUpperCase()})` : k.nama }));
+    isiCarousel(wadah, [...item, { id: 'hapus', nama: 'Hentikan (X)', emoji: '🧹' }], [], (id) => picuKejutan(id), 'tekan');
+    $('#catatan-kejutan').textContent = 'Ketuk untuk memutar. Saat siaran pakai tombol Q–P. Isi Ucapan untuk ucapan terima kasih.';
+  } else {
+    const kumpulan = sub === 'suasana' ? panggung.suasana : panggung.gerak;
+    isiCarousel(wadah, (sub === 'suasana' ? SUASANA : GERAK).map(keChip), [...kumpulan], (id) => {
+      balik(kumpulan, id);
+      tandai(wadah, [...kumpulan]);
+    }, 'banyak');
+    $('#catatan-kejutan').textContent =
+      sub === 'suasana' ? 'Menyala terus sampai diketuk lagi. Bisa lebih dari satu.' : 'Gerakkan wajahmu: buka mulut, monyong, kedip sebelah mata, atau senyum lebar.';
+  }
+}
+
+function picuKejutan(id: string, teks?: string) {
+  if (id === 'hapus') return panggung.hapusSemua();
+  if (KEJUTAN.some((k) => k.id === id)) panggung.picu(id, (teks ?? S.ucapan).trim() || undefined);
+}
+
+const isianUcapan = $<HTMLInputElement>('#teks-ucapan');
+isianUcapan.value = S.ucapan;
+isianUcapan.addEventListener('input', () => {
+  S.ucapan = isianUcapan.value;
+  tulisSimpanan('ucapan', S.ucapan);
+});
+
+// ---------- Latar ----------
+
+function bangunLatar() {
+  isiCarousel(
+    $('#daftar-latar'),
+    DAFTAR_LATAR.map((l) => {
+      const i = LATAR[l];
+      return { id: l, nama: i.nama, emoji: i.emoji, warna: i.warna && rgbCss(i.warna) };
+    }),
+    S.latar,
+    (id) => {
+      if (LATAR[id as Latar].foto && (!adaFotoLatar || S.latar === 'foto')) $('#file-latar').click();
+      aturLatar(id as Latar);
+    },
+  );
+}
+
+const inputLatar = $<HTMLInputElement>('#file-latar');
+inputLatar.addEventListener('change', async () => {
+  const berkas = inputLatar.files?.[0];
+  inputLatar.value = '';
+  if (!berkas || !pengolah) return;
+  const url = URL.createObjectURL(berkas);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    // Foto besar diperkecil supaya hemat memori kartu grafis.
+    const skala = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = document.createElement('canvas');
+    k.width = Math.max(1, Math.round(img.naturalWidth * skala));
+    k.height = Math.max(1, Math.round(img.naturalHeight * skala));
+    k.getContext('2d')!.drawImage(img, 0, 0, k.width, k.height);
+    pengolah.aturLatarGambar(k, k.width, k.height);
+    adaFotoLatar = true;
+    aturLatar('foto');
+    toast('Foto latar terpasang ✓');
+  } catch {
+    toast('Foto tidak bisa dibuka. Coba foto lain (JPG/PNG).');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+
+const PEMBANGUN_SUB: Record<string, () => void> = { cantik: bangunCantik, stiker: bangunStiker, kejutan: bangunKejutan };
+document.querySelectorAll<HTMLElement>('[data-grup-sub]').forEach((g) =>
+  g.querySelectorAll<HTMLButtonElement>('[data-sub-id]').forEach((b) =>
+    b.addEventListener('click', () => {
+      S.sub[g.dataset.grupSub!] = b.dataset.subId!;
+      PEMBANGUN_SUB[g.dataset.grupSub!]();
+    }),
+  ),
+);
 
 function bangunEkspresi() {
   isiCarousel(
@@ -905,6 +1277,7 @@ document.querySelectorAll<HTMLButtonElement>('.tab [data-tab]').forEach((tombol)
     const tab = tombol.dataset.tab!;
     document.querySelectorAll('.tab [data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t === tombol)));
     document.querySelectorAll<HTMLElement>('[data-isi]').forEach((el) => (el.hidden = el.dataset.isi !== tab));
+    tombol.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }),
 );
 
@@ -1050,8 +1423,10 @@ $('#btn-mulai-berkas').addEventListener('click', () => inputBerkas.click());
 const saluran = bukaSaluran();
 
 function aturLatar(l: Latar) {
+  cekShaderLengkap(l !== 'asli' && !LATAR[l].warna);
   S.latar = l;
   if (l !== 'asli') pastikanPemisah();
+  tandai($('#daftar-latar'), [l]);
   laporKeadaan();
 }
 
@@ -1100,6 +1475,14 @@ function laporKeadaan() {
     latar: S.latar,
     siaran: S.siaran,
     ai: S.aiNyata,
+    cantik: S.cantik.preset,
+    riasan: S.riasan,
+    filter: S.filter,
+    stiker: [...S.stiker],
+    lucu: S.lucu,
+    suasana: [...panggung.suasana],
+    gerak: [...panggung.gerak],
+    ucapan: S.ucapan,
   };
   saluran.postMessage(keadaan);
 }
@@ -1133,9 +1516,34 @@ function terapkanPerintah(p: Perintah) {
     case 'ai':
       void aturAINyata(p.hidup);
       return;
+    case 'cantik':
+      pilihCantik(p.id);
+      break;
+    case 'riasan':
+      pilihRiasan(p.id);
+      break;
+    case 'filter':
+      pilihFilter(p.id);
+      break;
+    case 'stiker':
+      aturStiker(p.id);
+      break;
+    case 'lucu':
+      if (LUCU.some((l) => l.id === p.id)) S.lucu = p.id;
+      break;
+    case 'kejutan':
+      picuKejutan(p.id, p.teks);
+      break;
+    case 'suasana':
+      if (SUASANA.some((x) => x.id === p.id)) balik(panggung.suasana, p.id);
+      break;
+    case 'gerak':
+      if (GERAK.some((x) => x.id === p.id)) balik(panggung.gerak, p.id);
+      break;
     case 'tanya':
       break;
   }
+  tandaiSemua();
   laporKeadaan();
 }
 
@@ -1143,7 +1551,8 @@ saluran?.addEventListener('message', (e: MessageEvent<Perintah | Keadaan>) => {
   if (e.data && e.data.aksi !== 'keadaan') terapkanPerintah(e.data);
 });
 
-// Pintasan keyboard: 0–9 ekspresi, ←/→ ganti ekspresi, A AI Nyata, G layar hijau, S siaran, F layar penuh, H bantuan.
+// Pintasan keyboard: 0–9 ekspresi, ←/→ ganti ekspresi, Q–P kejutan, X hentikan kejutan, [ ] filter, B cantik,
+// A AI Nyata, G layar hijau, S siaran, F layar penuh, H bantuan.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const target = e.target as HTMLElement;
@@ -1166,9 +1575,23 @@ document.addEventListener('keydown', (e) => {
   } else if (k === 'f') layarPenuh();
   else if (k === 'h' && S.siaran) $('#bantuan-siaran').hidden = !$('#bantuan-siaran').hidden;
   else if (k === 'a') void aturAINyata(!S.aiNyata);
-  else if (k === 'escape' && S.siaran && !document.fullscreenElement) keluarSiaran();
+  else if (TOMBOL_KEJUTAN.includes(k)) {
+    const item = KEJUTAN[TOMBOL_KEJUTAN.indexOf(k)];
+    if (item) picuKejutan(item.id);
+  } else if (k === 'x') panggung.hapusSemua();
+  else if (k === '[' || k === ']') {
+    const i = FILTER.findIndex((f) => f.id === S.filter);
+    const f = FILTER[(i + (k === ']' ? 1 : FILTER.length - 1)) % FILTER.length];
+    pilihFilter(f.id);
+    if (!S.siaran) toast(`Filter: ${f.nama}`);
+  } else if (k === 'b') {
+    pilihCantik(S.cantik.preset === 'mati' ? S.cantikTerakhir : 'mati');
+    if (!S.siaran) toast(S.cantik.preset === 'mati' ? 'Cantik: mati' : `Cantik: ${PRESET_CANTIK.find((p) => p.id === S.cantik.preset)?.nama}`);
+  } else if (k === 'escape' && S.siaran && !document.fullscreenElement) keluarSiaran();
   else return;
   e.preventDefault();
+  tandaiSemua();
+  laporKeadaan();
 });
 
 // Kursor disembunyikan saat diam supaya tidak ikut tertangkap OBS.
@@ -1205,6 +1628,11 @@ if (/Instagram|FBAN|FBAV|TikTok|Line\//i.test(navigator.userAgent)) {
 }
 
 bangunEkspresi();
+bangunCantik();
+bangunFilter();
+bangunStiker();
+bangunKejutan();
+bangunLatar();
 bangunBaju();
 bangunRambut();
 requestAnimationFrame(langkah);

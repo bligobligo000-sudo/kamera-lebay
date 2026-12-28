@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Kamera Lebay — Bikin Mukamu Lebay!</title>
-    <meta name="description" content="Kamera lucu gratis di browser: ubah ekspresi jadi senyum, ngakak, marah, nangis kejer, kaget — plus ganti warna & motif baju. Semua diproses di perangkatmu." />
+    <meta name="description" content="Kamera lucu gratis di browser: ubah ekspresi, mode cantik & riasan, filter, stiker, latar virtual, dan efek kejutan ala siaran langsung — plus ganti baju. Semua diproses di perangkatmu." />
     <meta name="theme-color" content="#120d1d" />
     <meta property="og:title" content="Kamera Lebay — Bikin Mukamu Lebay!" />
     <meta property="og:description" content="Senyum, marah, nangis kejer, kaget, mata berbinar, ganti baju loreng/batik/jersey — langsung di kamera, gratis, tanpa install." />
@@ -45,7 +45,7 @@
             <button type="button" data-latar="biru">🟦 Biru</button>
             <button type="button" data-latar="hitam">⬛ Hitam</button>
           </div>
-          <p class="kecil"><kbd>0</kbd>–<kbd>9</kbd> ekspresi · <kbd>←</kbd><kbd>→</kbd> ganti ekspresi · <kbd>G</kbd> latar · <kbd>F</kbd> layar penuh · <kbd>H</kbd> sembunyikan/tampilkan bantuan · <kbd>S</kbd> keluar</p>
+          <p class="kecil"><kbd>0</kbd>–<kbd>9</kbd> ekspresi · <kbd>←</kbd><kbd>→</kbd> ganti ekspresi · <kbd>Q</kbd>–<kbd>P</kbd> kejutan · <kbd>X</kbd> hentikan kejutan · <kbd>[</kbd><kbd>]</kbd> filter · <kbd>B</kbd> cantik · <kbd>G</kbd> latar · <kbd>F</kbd> layar penuh · <kbd>H</kbd> sembunyikan/tampilkan bantuan · <kbd>S</kbd> keluar</p>
           <div class="baris-latar">
             <button type="button" id="siaran-remote">🎛️ Buka Remote</button>
             <button type="button" id="siaran-penuh">⛶ Layar penuh</button>
@@ -62,6 +62,11 @@
       <section id="panel" aria-label="Pilihan efek">
         <nav class="tab" role="tablist">
           <button type="button" role="tab" data-tab="ekspresi" aria-selected="true">😄 Ekspresi</button>
+          <button type="button" role="tab" data-tab="cantik" aria-selected="false">💄 Cantik</button>
+          <button type="button" role="tab" data-tab="filter" aria-selected="false">🎨 Filter</button>
+          <button type="button" role="tab" data-tab="stiker" aria-selected="false">👑 Stiker</button>
+          <button type="button" role="tab" data-tab="kejutan" aria-selected="false">🎉 Kejutan</button>
+          <button type="button" role="tab" data-tab="latar" aria-selected="false">🏞️ Latar</button>
           <button type="button" role="tab" data-tab="baju" aria-selected="false">👕 Baju</button>
           <button type="button" role="tab" data-tab="rambut" aria-selected="false">💇 Rambut</button>
           <a class="tab-studio" href="studio.html" title="Studio AI: ubah ekspresi & baju jadi terlihat nyata">✨ Studio</a>
@@ -77,6 +82,52 @@
             <input type="range" id="kekuatan" min="0.5" max="2" step="0.1" value="1" />
             <output id="nilai-kekuatan">1.0×</output>
           </label>
+        </div>
+
+        <div class="isi-tab" data-isi="cantik" hidden>
+          <div class="sub-tab" role="tablist" data-grup-sub="cantik">
+            <button type="button" data-sub-id="cantik" aria-selected="true">✨ Cantik</button>
+            <button type="button" data-sub-id="riasan" aria-selected="false">💋 Riasan</button>
+          </div>
+          <div class="carousel" id="daftar-cantik"></div>
+          <div class="kisi-geser" id="geser-cantik"></div>
+        </div>
+
+        <div class="isi-tab" data-isi="filter" hidden>
+          <div class="carousel" id="daftar-filter"></div>
+          <label class="penggeser">
+            <span>Kekuatan</span>
+            <input type="range" id="kuat-filter" min="0.1" max="1" step="0.05" value="0.8" />
+            <output id="nilai-kuat-filter">80%</output>
+          </label>
+        </div>
+
+        <div class="isi-tab" data-isi="stiker" hidden>
+          <div class="sub-tab" role="tablist" data-grup-sub="stiker">
+            <button type="button" data-sub-id="aksesoris" aria-selected="true">👑 Aksesoris</button>
+            <button type="button" data-sub-id="lucu" aria-selected="false">🤪 Wajah Lucu</button>
+          </div>
+          <div class="carousel" id="daftar-stiker"></div>
+          <p class="catatan" id="catatan-stiker"></p>
+        </div>
+
+        <div class="isi-tab" data-isi="kejutan" hidden>
+          <div class="sub-tab" role="tablist" data-grup-sub="kejutan">
+            <button type="button" data-sub-id="kejutan" aria-selected="true">🎁 Kejutan</button>
+            <button type="button" data-sub-id="suasana" aria-selected="false">❄️ Suasana</button>
+            <button type="button" data-sub-id="gerak" aria-selected="false">😮 Gerak</button>
+          </div>
+          <div class="carousel" id="daftar-kejutan"></div>
+          <label class="isian" id="baris-ucapan">
+            <span>Ucapan</span>
+            <input type="text" id="teks-ucapan" maxlength="40" placeholder="Terima kasih!" autocomplete="off" />
+          </label>
+          <p class="catatan" id="catatan-kejutan"></p>
+        </div>
+
+        <div class="isi-tab" data-isi="latar" hidden>
+          <div class="carousel" id="daftar-latar"></div>
+          <p class="catatan">Tips: cahaya terang & badan terlihat jelas supaya tepi rambut rapi. Hijau/biru untuk Chroma Key di OBS.</p>
         </div>
 
         <div class="isi-tab" data-isi="baju" hidden>
@@ -109,7 +160,7 @@
       <div class="kartu-sambutan">
         <div class="logo besar"><span class="logo-ikon">😜</span>Kamera<b>Lebay</b></div>
         <h1>Bikin mukamu <em>lebay</em>!</h1>
-        <p class="tagline">Senyum, ngakak, marah membara, nangis kejer, kaget — plus ganti baju loreng, batik, atau jersey. Langsung di kamera.</p>
+        <p class="tagline">Ekspresi lebay, mode cantik, riasan, stiker, filter, latar virtual, dan kejutan ala siaran langsung. Langsung di kamera.</p>
         <button id="btn-mulai" class="tombol-utama" type="button">▶ Mulai Kamera</button>
         <button id="btn-mulai-berkas" class="tombol-kedua" type="button">🎞️ Pakai video dari galeri</button>
         <a class="tautan-studio" href="studio.html">✨ <b>Baru: Studio AI</b> — ekspresi & baju jadi terlihat nyata</a>
@@ -137,6 +188,11 @@
         <ol>
           <li><b>Ekspresi</b>: pilih Senyum, Marah, Nangis Kejer, dll. Geser <b>Kekuatan</b> untuk makin lebay.</li>
           <li><b>Lebay Otomatis</b>: ekspresimu sendiri dilebih-lebihkan — coba senyum, cemberut, atau melotot.</li>
+          <li><b>Cantik</b>: kulit halus, cerah, wajah tirus, mata besar — atur sendiri dengan penggeser. <b>Riasan</b>: lipstik, perona, eyeshadow, eyeliner.</li>
+          <li><b>Filter</b>: warna seluruh gambar (Film Lama, Sinematik, Pop Art…).</li>
+          <li><b>Stiker</b>: telinga kucing, mahkota, kacamata, peci… bisa digabung. <b>Wajah Lucu</b>: kepala besar, mata alien, pipi tembem.</li>
+          <li><b>Kejutan</b>: animasi seperti hadiah siaran langsung — hujan hati, konfeti, kembang api, ucapan terima kasih. <b>Suasana</b>: salju, kelopak bunga. <b>Gerak</b>: buka mulut keluar api, monyong keluar hati.</li>
+          <li><b>Latar</b>: buram, latar buatan, foto sendiri, atau layar hijau.</li>
           <li><b>Baju</b>: ganti warna, motif (loreng, batik, jersey…), atau pakai kostum. Tampakkan badan sampai dada.</li>
           <li>Tekan <b>tombol merah</b> untuk merekam, <b>📸</b> untuk foto. Nyalakan <b>🎤</b> bila ingin ada suara.</li>
           <li><b>🎞️</b> memakai video dari galeri: efek ditempel lalu bisa direkam ulang.</li>
@@ -155,18 +211,21 @@
           <li>Tekan <kbd>G</kbd> untuk <b>layar hijau</b> bila ingin latar diganti di OBS (Chroma Key).</li>
           <li>Di OBS: tambah sumber <b>Window Capture</b> → pilih jendela browser ini. Untuk vMix/Resolume: nyalakan <b>OBS Virtual Camera</b>, NDI, atau Spout lalu pilih di vMix/Resolume.</li>
           <li>Ganti ekspresi dengan tombol angka <kbd>0</kbd>–<kbd>9</kbd>, atau buka <b>🎛️ Remote</b> di jendela lain supaya bisa diklik tanpa mengganggu tampilan.</li>
+          <li>Saat ada yang memberi hadiah, tekan <kbd>Q</kbd>–<kbd>P</kbd> untuk kejutan (ketik nama di <b>Ucapan</b> dulu untuk ucapan terima kasih), <kbd>X</kbd> menghentikan semua kejutan.</li>
+          <li><kbd>[</kbd> <kbd>]</kbd> ganti filter, <kbd>B</kbd> Mode Cantik hidup/mati.</li>
         </ol>
         <p class="kecil">Tips: jendela tanpa bilah alamat — buat pintasan Chrome dengan <code>--app=https://bligobligo000-sudo.github.io/kamera-lebay/?siaran</code>.</p>
         <h2>Mau hasil yang terlihat nyata?</h2>
         <p>Coba <a href="studio.html">✨ Studio AI</a>: pilih foto/video, lalu AI di server mengubah ekspresi atau baju seolah-olah asli (perlu menunggu ±20 detik untuk foto, ±2–3 menit untuk video).</p>
         <h2>Aturan main</h2>
         <p>Kamera Lebay untuk hiburan. Jangan memakai hasilnya untuk menipu, menghina, mempermalukan, atau melecehkan orang lain. Setiap hasil diberi tanda “AI”.</p>
-        <p class="kecil">Teknologi: MediaPipe (Google, lisensi Apache 2.0). Efek, motif, dan kostum dibuat khusus untuk Kamera Lebay.</p>
+        <p class="kecil">Teknologi: MediaPipe (Google, lisensi Apache 2.0). Efek, stiker, kejutan, latar, motif, dan kostum dibuat khusus untuk Kamera Lebay.</p>
         <div class="dialog-tombol"><button class="tombol-utama" type="button" data-tutup>Siap, ayo!</button></div>
       </div>
     </dialog>
 
     <input type="file" id="file-video" accept="video/*" hidden />
+    <input type="file" id="file-latar" accept="image/*" hidden />
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -17,6 +17,13 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 |---|---|
 | Ekspresi | 11 preset + **Lebay Otomatis** (ekspresi asli pengguna dilebih-lebihkan), penggeser kekuatan, mendukung 2 wajah |
 | Efek | air mata, nangis kejer (air terjun), uap telinga, pipi merah, mata berbinar, mata hati, tanda marah, garis suram, keringat, tanda tanya, garis kaget, tulisan WKWK, getar layar |
+| Cantik | kulit halus, cerah, tirus, mata besar, hidung ramping, dagu V — 4 preset + penggeser sendiri (diingat di perangkat) |
+| Riasan | 7 gaya: natural, nude, ala Korea (bibir gradasi), pink manis, pesta, bold plum, gotik — lipstik, perona, eyeshadow, eyeliner, alis |
+| Filter | 13 filter warna (Film Lama, Sinematik, Pop Art, TV Jadul, Mimpi, …) + penggeser kekuatan |
+| Stiker | aksesoris kepala, kacamata, dan wajah yang bisa digabung (satu per bagian) |
+| Wajah Lucu | kepala besar, wajah mungil, mata alien, hidung jambu, bibir dower, pipi tembem, lonjong, gepeng |
+| Kejutan | animasi ala hadiah siaran langsung (tombol Q–P) termasuk ucapan terima kasih bernama; **Suasana** (salju, kelopak, dll.); **Gerak** (efek dipicu buka mulut, monyong, kedip, senyum) |
+| Latar | buram lembut/kuat, 9 latar buatan (studio, senja, kamar pink, kota malam, galaksi, panggung, langit, neon retro, mewah), foto sendiri, layar hijau/biru/hitam |
 | Baju | 10 warna + pilih sendiri, 13 motif (lipatan kain asli tetap terlihat, motif ikut bergerak), 6 kostum mengikuti badan |
 | Rambut | 7 warna + pelangi |
 | Sumber | kamera depan/belakang, atau video dari galeri |
@@ -28,6 +35,12 @@ Kamera lucu di browser: **ubah ekspresi wajah** (senyum, ngakak, marah membara, 
 3. **Selfie Multiclass Segmenter** memisahkan area baju & rambut; warna/motif baru dikalikan bayangan kain asli.
 4. **Pose Landmarker** melacak bahu & pinggul untuk menempelkan kostum; kostum dipotong sesuai bentuk baju sehingga tangan di depan badan tetap terlihat.
 5. Efek digambar dengan Canvas 2D dalam koordinat wajah sehingga ikut bergerak.
+6. **Cantik & riasan**: masker kulit dan warna riasan digambar dari titik wajah ke kanvas kecil, lalu shader meratakan
+   pori memakai mipmap video (tepi tegas tetap) dan mewarnai riasan dengan terang-gelap kulit asli.
+7. **Latar virtual & filter** memakai masker latar dari Selfie Segmenter; latar buatan & filter dihitung di shader.
+
+Uji tanpa MediaPipe: dengan `?debug`, `window.__kameraLebay.tiruan = { titik, ekspresi, masker }` menggantikan hasil
+deteksi (dipakai uji otomatis dengan kamera palsu berisi gambar diam).
 
 ## Studio AI
 Halaman `studio.html`: pengguna memilih foto atau video (dipotong 5 detik, 720p, di perangkat), memilih **ekspresi**
