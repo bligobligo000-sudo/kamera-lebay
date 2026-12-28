@@ -1,10 +1,11 @@
 // Filter Meme ala lensa kamera lucu: satu pilihan = satu paket (bentuk wajah, riasan, aksesoris, gambar tempelan, dan
 // efek yang dipicu gerak wajah). Semua digambar sendiri dengan Canvas 2D — konsep umum lensa lucu, bukan tiruan lensa
 // aplikasi tertentu, dan tanpa foto/wajah orang lain: wajah yang tampil tetap wajah pemakainya.
-import { arahDepan, warnaKulit } from './aksesoris';
+import { arahDepan, warnaKulitDasar } from './aksesoris';
 import { BIBIR_DALAM, BIBIR_LUAR, OVAL, type NilaiCantik, type Riasan } from './cantik';
 import { keDorongan, type Dorongan, type TitikKendali } from './ekspresi';
 import { FONT_JUDUL } from './efek';
+import { arahCahaya, gambarMasker, maskerSegmen, sumberVideo } from './nyata';
 import { keDunia, keLokal, sudutBingkai, type BingkaiWajah, type JejakWajah, type Titik } from './wajah';
 
 type Ctx = CanvasRenderingContext2D;
@@ -30,6 +31,8 @@ export interface Lensa {
   rambut?: string;
   /** Butuh warna kulit asli dari video (kepala botak, kelopak, lelehan). */
   kulit?: boolean;
+  /** Butuh pemisah rambut: rambut dihapus (botak) / cat wajah tidak menutup poni. */
+  pemisah?: boolean;
 }
 
 type Param = Omit<TitikKendali, 'idx'>;
@@ -53,7 +56,7 @@ export const MEME: Lensa[] = [
       nama: 'Prikitiw',
       emoji: '🎧',
       bibir: 'rgba(66,16,60,0.9)',
-      pipi: 'rgba(255,64,150,0.5)',
+      pipi: 'rgba(255,64,150,0.4)',
       bayang: 'rgba(28,10,32,0.85)',
       luas: 0.95,
       bawah: 'rgba(28,10,32,0.6)',
@@ -62,13 +65,14 @@ export const MEME: Lensa[] = [
     },
     aksesoris: ['botakpirang', 'headphone', 'syal'],
     kulit: true,
+    pemisah: true,
   },
   {
     id: 'nangis',
     nama: 'Prank Nangis',
     emoji: '😭',
     lencana: 'VIRAL',
-    petunjuk: 'Filter nangis buat nge-prank: alis turun, dagu & bibir gemetar, mata berkaca-kaca, air mata mengalir.',
+    petunjuk: 'Filter nangis buat nge-prank: alis turun, dagu & bibir gemetar, mata basah, air mata bening mengalir & menetes.',
     ekspresi: 'menangis',
     titik: [
       { idx: [17, 18], naik: 0.012, goyang: [0.006, 6.5], rad: 0.16 },
@@ -81,9 +85,10 @@ export const MEME: Lensa[] = [
     nama: 'Botak Licin',
     emoji: '👨‍🦲',
     lencana: 'VIRAL',
-    petunjuk: 'Kepala langsung botak mengilap. Paling rapi bila rambut tidak terlalu mengembang & cahaya terang.',
+    petunjuk: 'Kepala langsung botak mengilap — rambut di sekitar kepala ikut dihapus setelah pemisah rambut siap (beberapa detik).',
     aksesoris: ['botak'],
     kulit: true,
+    pemisah: true,
   },
   { id: 'kentang', nama: 'Kepala Kentang', emoji: '🥔', petunjuk: 'Jadi kentang! Mata & mulutmu tetap bergerak — coba ngobrol atau kedip.' },
   { id: 'emoji', nama: 'Muka Emoji', emoji: '😃', petunjuk: 'Wajahmu jadi emoji kuning yang ikut kedip, senyum, mangap, monyong, dan angkat alis.' },
@@ -140,6 +145,7 @@ export const MEME: Lensa[] = [
     emoji: '🤡',
     petunjuk: 'Cat wajah putih, mata berlian biru, senyum merah lebar, hidung bulat, dan wig pelangi.',
     aksesoris: ['hidungbadut', 'rambutbadut'],
+    pemisah: true,
   },
   {
     id: 'alien',
@@ -153,6 +159,7 @@ export const MEME: Lensa[] = [
     ],
     riasan: { id: 'meme-alien', nama: 'Alien', emoji: '👽', kulit: 'rgba(60,205,80,0.9)', bibir: 'rgba(25,90,40,0.7)', bayang: 'rgba(20,70,30,0.6)', luas: 0.75 },
     aksesoris: ['antena'],
+    pemisah: true,
   },
   {
     id: 'zombi',
@@ -175,6 +182,7 @@ export const MEME: Lensa[] = [
       bawah: 'rgba(40,14,30,0.75)',
       bibir: 'rgba(60,34,52,0.8)',
     },
+    pemisah: true,
   },
   {
     id: 'santuy',
@@ -434,6 +442,48 @@ interface StatusMeme {
   popBerikut: number;
   /** Kekuatan laser yang dihaluskan. */
   laser: number;
+  /** Air mata yang sedang mengalir & butir yang jatuh. */
+  air: AirMata[];
+  airBerikut: [number, number];
+  butir: Butir[];
+  /** Butir lelehan yang jatuh & putaran terakhir tiap tetesan. */
+  leleh: ButirLeleh[];
+  lelehSiklus: number[];
+}
+
+interface AirMata {
+  /** 0 = mata kiri layar. */
+  mata: number;
+  /** Letak awal di kelopak bawah (0 = sudut luar, 1 = sudut dalam). */
+  u: number;
+  t0: number;
+  /** Kecepatan mengalir (satuan ukuran wajah per detik). */
+  laju: number;
+  goyang: number;
+  /** Panjang lintasan relatif (sebagian berhenti di pipi). */
+  akhir: number;
+  /** Waktu sampai ujung lintasan (−1 = masih mengalir). */
+  tiba: number;
+}
+
+interface Butir {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  umur: number;
+}
+
+interface ButirLeleh {
+  x: number;
+  y: number;
+  vy: number;
+  r: number;
+  /** Asal piksel kulit (titik di atas rahang). */
+  sx: number;
+  sy: number;
+  umur: number;
 }
 
 /** Dinaikkan saat filter dipilih ulang: animasi semua wajah mulai dari awal. */
@@ -458,6 +508,11 @@ function status(j: JejakWajah, id: string, waktu: number): StatusMeme {
       pop: [],
       popBerikut: waktu + 0.5,
       laser: 0,
+      air: [],
+      airBerikut: [waktu, waktu + 0.45],
+      butir: [],
+      leleh: [],
+      lelehSiklus: [],
     };
     j.data.set('meme', st);
   }
@@ -557,12 +612,7 @@ function kentang(ctx: Ctx, j: JejakWajah) {
     g.stroke();
   }
   for (const l of lubang) isiLembut(g, () => g.ellipse(l.c.x, l.c.y, l.rx, l.ry, l.rot, 0, TAU), '#fff', 0.012 * s, 'destination-out');
-  ctx.save();
-  ctx.shadowColor = 'rgba(30,15,0,0.45)';
-  ctx.shadowBlur = 0.05 * s;
-  ctx.shadowOffsetY = 0.015 * s;
   ctx.drawImage(kv, 0, 0, ukuran, ukuran, x0, y0, ukuran, ukuran);
-  ctx.restore();
 }
 
 // ---------- 😃 Muka Emoji ----------
@@ -576,9 +626,6 @@ function mukaEmoji(ctx: Ctx, j: JejakWajah) {
   const c = keDunia(f, 0, 0.05);
   const R = 0.66 * s;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.3)';
-  ctx.shadowBlur = 0.06 * s;
-  ctx.shadowOffsetY = 0.02 * s;
   ctx.beginPath();
   ctx.ellipse(c.x, c.y, R * 0.97, R * 1.04, rot, 0, TAU);
   const sorot = keDunia(f, -0.22, 0.34);
@@ -589,7 +636,6 @@ function mukaEmoji(ctx: Ctx, j: JejakWajah) {
   gr.addColorStop(1, '#e8990c');
   ctx.fillStyle = gr;
   ctx.fill();
-  ctx.shadowColor = 'transparent';
   ctx.lineWidth = 0.014 * s;
   ctx.strokeStyle = '#d4840a';
   ctx.stroke();
@@ -728,7 +774,7 @@ function mataMelotot(ctx: Ctx, j: JejakWajah, st: StatusMeme, dt: number) {
   const s = j.bingkai.s;
   const rot = sudutBingkai(j.bingkai);
   const R = 0.17 * s;
-  const kulit = warnaKulit(j);
+  const kulit = warnaKulitDasar(j);
   mataLayar(j).forEach((m, i) => {
     const pusat = { x: m.c.x, y: m.c.y - 0.01 * s };
     // Fisika bola mata (satuan R): gravitasi ke bawah layar + inersia saat kepala bergerak.
@@ -770,9 +816,6 @@ function mataMelotot(ctx: Ctx, j: JejakWajah, st: StatusMeme, dt: number) {
     }
 
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.35)';
-    ctx.shadowBlur = 0.03 * s;
-    ctx.shadowOffsetY = 0.012 * s;
     ctx.beginPath();
     ctx.arc(pusat.x, pusat.y, R, 0, TAU);
     const gr = ctx.createRadialGradient(pusat.x - R * 0.3, pusat.y - R * 0.35, R * 0.1, pusat.x, pusat.y, R);
@@ -826,27 +869,31 @@ function kerutan(ctx: Ctx, j: JejakWajah) {
   const at = f.atas;
   const kn = f.kanan;
   const geser = (t: Titik, a: number, b: number): Titik => ({ x: t.x + (kn.x * a + at.x * b) * s, y: t.y + (kn.y * a + at.y * b) * s });
+  // Lipatan kulit = lekukan gelap (dikalikan) + tepi atas yang sedikit terang ("soft-light": relatif terhadap kulit
+  // asli, jadi tetap pas di kulit terang/gelap & cahaya redup). Diburamkan tipis supaya tidak seperti coretan.
   const garis = (t: Titik[], tebal: number, kuat: number) => {
     ctx.beginPath();
     kurva(ctx, t);
     ctx.globalCompositeOperation = 'multiply';
-    ctx.lineWidth = tebal * 2.6 * s;
-    ctx.strokeStyle = `rgba(170,120,100,${kuat * 0.3})`;
+    ctx.lineWidth = tebal * 2.4 * s;
+    ctx.strokeStyle = `rgba(150,108,92,${kuat * 0.28})`;
     ctx.stroke();
-    ctx.lineWidth = tebal * s;
-    ctx.strokeStyle = `rgba(150,96,80,${kuat})`;
+    ctx.lineWidth = tebal * 0.9 * s;
+    ctx.strokeStyle = `rgba(128,82,68,${kuat * 0.75})`;
     ctx.stroke();
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'soft-light';
     ctx.beginPath();
     kurva(
       ctx,
-      t.map((x) => geser(x, 0, -0.007)),
+      t.map((x) => geser(x, 0, -tebal * 1.3)),
     );
-    ctx.lineWidth = tebal * 0.7 * s;
-    ctx.strokeStyle = `rgba(255,238,222,${kuat * 0.3})`;
+    ctx.lineWidth = tebal * 1.2 * s;
+    ctx.strokeStyle = `rgba(255,255,255,${kuat * 0.6})`;
     ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
   };
   ctx.save();
+  if ('filter' in ctx) ctx.filter = `blur(${Math.max(0.5, 0.0035 * s).toFixed(1)}px)`;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // Dahi: tiga garis bergelombang di antara alis dan garis rambut.
@@ -897,8 +944,20 @@ function kerutan(ctx: Ctx, j: JejakWajah) {
     const m0 = geser(p[sudut], sisi * 0.018, -0.02);
     garis([m0, geser(m0, sisi * 0.012, -0.06), geser(m0, sisi * 0.02, -0.12)], 0.007, 0.6);
   }
-  // Alis memutih: helai-helai tipis.
+  // Bintik usia samar di pelipis & pipi atas.
+  ctx.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < 9; i++) {
+    const sisi = i % 2 ? 1 : -1;
+    const t = keDunia(f, sisi * (0.22 + 0.12 * acakTetap(i + 300)), -0.05 + 0.3 * acakTetap(i + 310));
+    const r = (0.012 + 0.012 * acakTetap(i + 320)) * s;
+    const gr = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, r);
+    gr.addColorStop(0, 'rgba(150,100,70,0.22)');
+    gr.addColorStop(1, 'rgba(150,100,70,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(t.x - r, t.y - r, 2 * r, 2 * r);
+  }
   ctx.globalCompositeOperation = 'source-over';
+  // Alis memutih: helai-helai tipis.
   for (const [atasI, bawahI] of [
     [[107, 66, 105, 63, 70], [55, 65, 52, 53, 46]],
     [[336, 296, 334, 293, 300], [285, 295, 282, 283, 276]],
@@ -916,7 +975,7 @@ function kerutan(ctx: Ctx, j: JejakWajah) {
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.lineWidth = 0.0045 * s;
-      ctx.strokeStyle = 'rgba(244,244,244,0.62)';
+      ctx.strokeStyle = 'rgba(244,244,244,0.55)';
       ctx.stroke();
     }
   }
@@ -989,6 +1048,15 @@ function catBadut(ctx: Ctx, j: JejakWajah) {
     );
   }
   isiLembut(g, () => poligon(g, p, BIBIR_DALAM), '#fff', 0.004 * s, 'destination-out');
+  // Poni & rambut yang jatuh ke wajah tetap terlihat di atas cat.
+  const seg = maskerSegmen();
+  const sb = sumberVideo();
+  if (seg && sb) {
+    g.globalCompositeOperation = 'destination-out';
+    gambarMasker(g, seg.rambut, sb.W, sb.H);
+    gambarMasker(g, seg.rambut, sb.W, sb.H);
+    g.globalCompositeOperation = 'source-over';
+  }
   ctx.save();
   ctx.globalAlpha = 0.9;
   ctx.drawImage(kv, 0, 0, w, h, x0, y0, w, h);
@@ -1051,120 +1119,397 @@ function jahitanZombi(ctx: Ctx, j: JejakWajah) {
   ctx.restore();
 }
 
-// ---------- 😭 Prank Nangis: mata berkaca-kaca & hidung memerah ----------
+// ---------- 😭 Prank Nangis: air mata bening sungguhan (pantulan & kilau), mata basah, hidung memerah ----------
 
 const BAWAH_KA = [33, 7, 163, 144, 145, 153, 154, 155, 133];
 const BAWAH_KI = [263, 249, 390, 373, 374, 380, 381, 382, 362];
 
-function mataBerkaca(ctx: Ctx, j: JejakWajah, waktu: number) {
+/** Kelopak bawah kedua mata urut dari kiri layar, masing-masing dari sudut luar ke sudut dalam. */
+function kelopakBawah(j: JejakWajah): [Titik[], Titik[]] {
+  const p = j.titik;
+  const ka = BAWAH_KA.map((i) => p[i]);
+  const ki = BAWAH_KI.map((i) => p[i]);
+  return keLokal(j.bingkai, p[33]).a < keLokal(j.bingkai, p[263]).a ? [ka, ki] : [ki, ka];
+}
+
+/** Titik pada garis patah t (0..1 sepanjang panjangnya). */
+function sepanjang(t: Titik[], u: number): Titik {
+  const k = klem(u, 0, 1) * (t.length - 1);
+  const i = Math.min(t.length - 2, Math.floor(k));
+  return lerp(t[i], t[i + 1], k - i);
+}
+
+/** Lensa air: potongan video di bawahnya diperbesar sedikit (seperti dilihat lewat butir air) + kilau & tepi gelap. */
+function butirAir(ctx: Ctx, c: Titik, rx: number, ry: number, rot: number, cahaya: Titik, alfa: number) {
+  const sb = sumberVideo();
+  if (alfa <= 0.02) return;
+  ctx.save();
+  ctx.globalAlpha *= alfa;
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, rx, ry, rot, 0, TAU);
+  ctx.save();
+  ctx.clip();
+  const r = Math.max(rx, ry);
+  if (sb) ctx.drawImage(sb.kv, c.x - r * 0.72, c.y - r * 0.72, r * 1.44, r * 1.44, c.x - r, c.y - r, r * 2, r * 2);
+  // Tepi butir gelap di sisi yang membelakangi cahaya, bagian tengah sedikit lebih terang (cahaya terfokus).
+  const gr = ctx.createRadialGradient(c.x + cahaya.x * r * 0.3, c.y + cahaya.y * r * 0.3, 0, c.x, c.y, r * 1.05);
+  gr.addColorStop(0, 'rgba(255,255,255,0.12)');
+  gr.addColorStop(0.6, 'rgba(255,255,255,0)');
+  gr.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.fillStyle = gr;
+  ctx.fillRect(c.x - r * 1.1, c.y - r * 1.1, r * 2.2, r * 2.2);
+  ctx.restore();
+  // Kilau utama menghadap cahaya + pantulan lemah di seberangnya.
+  ctx.beginPath();
+  ctx.ellipse(c.x + cahaya.x * r * 0.42, c.y + cahaya.y * r * 0.42, r * 0.3, r * 0.18, rot + 0.6, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(c.x - cahaya.x * r * 0.5, c.y - cahaya.y * r * 0.5, r * 0.22, r * 0.1, rot + 0.6, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fill();
+  ctx.restore();
+}
+
+function airMataNyata(ctx: Ctx, j: JejakWajah, st: StatusMeme, waktu: number, dt: number) {
   const p = j.titik;
   const f = j.bingkai;
   const s = f.s;
+  const sb = sumberVideo();
+  const ac = arahCahaya(j);
+  const cahaya = { x: ac.x, y: ac.y };
+  const kelopak = kelopakBawah(j);
+  const bDagu = keLokal(f, p[152]).b;
+  const tengahA = keLokal(f, p[1]).a;
+
+  // Lahirkan air mata baru bergantian kiri-kanan.
+  for (const mata of [0, 1]) {
+    if (waktu < st.airBerikut[mata]) continue;
+    if (st.air.filter((a) => a.mata === mata).length < 4) {
+      st.air.push({ mata, u: 0.35 + 0.4 * Math.random(), t0: waktu, laju: 0.21 + 0.12 * Math.random(), goyang: Math.random() * 10, akhir: 0.55 + 0.45 * Math.random(), tiba: -1 });
+    }
+    st.airBerikut[mata] = waktu + 1.5 + Math.random() * 1.6;
+  }
+
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  [BAWAH_KA, BAWAH_KI].forEach((kel, n) => {
+  st.air = st.air.filter((a) => a.tiba < 0 || waktu - a.tiba < 3);
+  for (const a of st.air) {
+    const lid = kelopak[a.mata];
+    const awal = keLokal(f, sepanjang(lid, a.u));
+    const sisiLuar = Math.sign(awal.a - tengahA) || 1;
+    const panjangMaks = Math.max(0.1, (awal.b - bDagu - 0.12) * a.akhir);
+    const umur = waktu - a.t0;
+    let d = a.laju * (umur + (0.15 * Math.sin(umur * 2.3 + a.goyang)) / 2.3);
+    if (d >= panjangMaks) {
+      d = panjangMaks;
+      if (a.tiba < 0) {
+        a.tiba = waktu;
+        // Butir lepas dari ujung lintasan bila sampai rahang.
+        if (a.akhir > 0.8) {
+          const u = keDunia(f, awal.a + sisiLuar * (0.03 * d + 0.03 * d * d), awal.b - 0.012 - d);
+          st.butir.push({ x: u.x, y: u.y, vx: 0, vy: 0.2 * s, r: 0.013 * s, umur: 0 });
+        }
+      }
+    }
+    if (d < 0.004) continue;
+    const kering = a.tiba < 0 ? 1 : klem(1 - (waktu - a.tiba) / 3, 0, 1);
+    const N = Math.max(3, Math.ceil(d / 0.015));
+    const titik: Titik[] = [];
+    for (let i = 0; i <= N; i++) {
+      const di = (d * i) / N;
+      titik.push(keDunia(f, awal.a + sisiLuar * (0.03 * di + 0.03 * di * di) + 0.006 * Math.sin(di * 9 + a.goyang), awal.b - 0.012 - di));
+    }
+    // Normal kiri-kanan tiap titik & lebar lintasan (sedikit melebar ke arah kepala butir).
+    const kiri: Titik[] = [];
+    const kanan: Titik[] = [];
+    const normal: Titik[] = [];
+    for (let i = 0; i <= N; i++) {
+      const u = titik[Math.max(0, i - 1)];
+      const v = titik[Math.min(N, i + 1)];
+      const l = jarak(u, v) || 1;
+      const n = { x: -(v.y - u.y) / l, y: (v.x - u.x) / l };
+      const w = (0.0085 + 0.0045 * (i / N)) * s * (0.7 + 0.3 * kering);
+      normal.push(n);
+      kiri.push({ x: titik[i].x + n.x * w, y: titik[i].y + n.y * w });
+      kanan.push({ x: titik[i].x - n.x * w, y: titik[i].y - n.y * w });
+    }
+    const jalur = () => {
+      ctx.beginPath();
+      kiri.forEach((t, i) => (i ? ctx.lineTo(t.x, t.y) : ctx.moveTo(t.x, t.y)));
+      for (let i = kanan.length - 1; i >= 0; i--) ctx.lineTo(kanan[i].x, kanan[i].y);
+      ctx.closePath();
+    };
+    // Lapisan air: kulit di bawahnya sedikit bergeser (pembiasan) & lebih gelap-basah.
+    ctx.save();
+    ctx.globalAlpha = kering;
+    jalur();
+    ctx.clip();
+    if (sb) {
+      const x0 = Math.min(...titik.map((t) => t.x)) - 0.03 * s;
+      const y0 = Math.min(...titik.map((t) => t.y)) - 0.03 * s;
+      const x1 = Math.max(...titik.map((t) => t.x)) + 0.03 * s;
+      const y1 = Math.max(...titik.map((t) => t.y)) + 0.03 * s;
+      const g = 0.004 * s;
+      ctx.drawImage(sb.kv, x0 + cahaya.x * g, y0 + cahaya.y * g, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    }
+    ctx.fillStyle = 'rgba(70,30,30,0.1)';
+    ctx.fillRect(-1e5, -1e5, 2e5, 2e5);
+    ctx.restore();
+    // Tepi gelap di sisi yang membelakangi cahaya, garis kilau putus-putus di sisi yang menghadap cahaya.
+    const sisiCahaya = normal[0].x * cahaya.x + normal[0].y * cahaya.y > 0 ? 1 : -1;
+    const tepi = (k: number) => titik.map((t, i) => ({ x: t.x + normal[i].x * k * sisiCahaya, y: t.y + normal[i].y * k * sisiCahaya }));
     ctx.beginPath();
-    kurva(
-      ctx,
-      kel.slice(1, -1).map((i) => ({ x: p[i].x + f.atas.x * 0.005 * s, y: p[i].y + f.atas.y * 0.005 * s })),
-    );
-    ctx.lineWidth = 0.008 * s;
-    ctx.strokeStyle = `rgba(255,255,255,${0.42 + 0.2 * Math.sin(waktu * 2.4 + n * 1.7)})`;
+    kurva(ctx, tepi(-0.01 * s));
+    ctx.lineWidth = 0.003 * s;
+    ctx.strokeStyle = `rgba(0,0,0,${0.16 * kering})`;
+    ctx.stroke();
+    const kilauT = tepi(0.004 * s);
+    ctx.lineWidth = 0.0038 * s;
+    for (let i = 0; i < N; i++) {
+      const kuat = 0.5 + 0.5 * Math.sin(i * 1.7 + a.goyang * 3 + umur * 1.5);
+      ctx.beginPath();
+      ctx.moveTo(kilauT[i].x, kilauT[i].y);
+      ctx.lineTo(kilauT[i + 1].x, kilauT[i + 1].y);
+      ctx.strokeStyle = `rgba(255,255,255,${((0.18 + 0.55 * kuat * kuat) * kering).toFixed(3)})`;
+      ctx.stroke();
+    }
+    // Kepala butir yang masih mengalir.
+    if (a.tiba < 0) {
+      const h = titik[N];
+      const arahT = { x: h.x - titik[N - 1].x, y: h.y - titik[N - 1].y };
+      butirAir(ctx, { x: h.x + arahT.x * 0.3, y: h.y + arahT.y * 0.3 }, 0.016 * s, 0.022 * s, Math.atan2(arahT.y, arahT.x) - Math.PI / 2, cahaya, 1);
+    }
+  }
+  // Butir yang jatuh dari rahang.
+  st.butir = st.butir.filter((b) => b.umur < 1.4 && b.y < ctx.canvas.height + 50);
+  for (const b of st.butir) {
+    b.umur += dt;
+    b.vy += 3.2 * s * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    const regang = 1 + klem(b.vy / (6 * s), 0, 0.5);
+    butirAir(ctx, b, b.r, b.r * regang, 0, cahaya, 1);
+  }
+
+  // Mata basah: genangan bening di kelopak bawah + titik kilau di iris.
+  kelopak.forEach((lid, n) => {
+    const t = lid.slice(1, -1).map((x) => ({ x: x.x + f.atas.x * 0.004 * s, y: x.y + f.atas.y * 0.004 * s }));
+    ctx.beginPath();
+    kurva(ctx, t);
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.lineWidth = 0.009 * s;
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.beginPath();
+    kurva(ctx, t.slice(2, -2));
+    ctx.lineWidth = 0.002 * s;
+    ctx.strokeStyle = `rgba(255,255,255,${0.28 + 0.14 * Math.sin(waktu * 2.4 + n * 1.7)})`;
     ctx.stroke();
   });
   for (const m of mataLayar(j)) {
     if (m.buka < 0.14) continue;
+    butirAir(ctx, { x: m.iris.x - 0.012 * s, y: m.iris.y - 0.012 * s }, 0.008 * s, 0.008 * s, 0, cahaya, 0.9);
     ctx.beginPath();
-    ctx.arc(m.iris.x - 0.012 * s, m.iris.y - 0.012 * s, 0.012 * s, 0, TAU);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(m.iris.x + 0.009 * s, m.iris.y + 0.007 * s, 0.006 * s, 0, TAU);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.arc(m.iris.x + 0.009 * s, m.iris.y + 0.007 * s, 0.005 * s, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.fill();
   }
-  const h = p[4];
-  const gr = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 0.075 * s);
-  gr.addColorStop(0, 'rgba(232,62,72,0.3)');
-  gr.addColorStop(1, 'rgba(232,62,72,0)');
+  // Hidung memerah (dikalikan: tetap terlihat tekstur kulitnya).
+  const h = lerp(p[4], p[2], 0.35);
+  ctx.globalCompositeOperation = 'multiply';
+  const gr = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 0.12 * s);
+  gr.addColorStop(0, 'rgba(255,165,160,0.5)');
+  gr.addColorStop(0.5, 'rgba(255,175,170,0.3)');
+  gr.addColorStop(1, 'rgba(255,175,170,0)');
   ctx.fillStyle = gr;
-  ctx.fillRect(h.x - 0.08 * s, h.y - 0.08 * s, 0.16 * s, 0.16 * s);
+  ctx.fillRect(h.x - 0.12 * s, h.y - 0.12 * s, 0.24 * s, 0.24 * s);
   ctx.restore();
 }
 
-// ---------- 🫠 Wajah Meleleh: tetesan dari dagu ----------
+// ---------- 🫠 Wajah Meleleh: kulit dagu benar-benar melar & menetes (dari piksel video sendiri) ----------
 
-function lelehan(tujuan: Ctx, j: JejakWajah, waktu: number) {
+const RAHANG = [172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397];
+
+function lelehan(tujuan: Ctx, j: JejakWajah, st: StatusMeme, waktu: number, dt: number) {
+  const sb = sumberVideo();
+  if (!sb) return;
   const f = j.bingkai;
   const p = j.titik;
   const s = f.s;
-  const kulit = warnaKulit(j);
-  const m = 0.75 + 0.25 * Math.sin(waktu * 0.8);
-  const turun = { x: -f.atas.x, y: -f.atas.y };
-  const kn = f.kanan;
-  // Digambar di kanvas bantu supaya pangkal tetesan bisa dipudarkan.
-  const { x0, y0, w, h } = batas(p, [172, 152, 397], 0.75 * s);
-  const { kv, g: ctx } = lapisan(2, w, h);
-  ctx.translate(-x0, -y0);
-  ctx.save();
-  [176, 152, 400].forEach((idx, k) => {
-    const fase = (waktu * (0.3 + 0.07 * k) + acakTetap(k)) % 1;
-    const geserDagu = (idx === 152 ? 0.11 : 0.07) * m * s;
-    const o = { x: p[idx].x + turun.x * geserDagu, y: p[idx].y + turun.y * geserDagu };
-    const panjang = (0.05 + 0.16 * fase) * s;
-    const lebar = (idx === 152 ? 0.055 : 0.04) * s;
-    const titik = (a: number, b: number): Titik => ({ x: o.x + kn.x * a + turun.x * b, y: o.y + kn.y * a + turun.y * b });
-    const bola = titik(0, panjang);
-    ctx.beginPath();
-    const a0 = titik(-lebar * 1.5, -0.06 * s);
-    ctx.moveTo(a0.x, a0.y);
-    const a1 = titik(-lebar * 0.55, panjang * 0.5);
-    const a2 = titik(-lebar * 0.7, panjang);
-    ctx.quadraticCurveTo(a1.x, a1.y, a2.x, a2.y);
-    ctx.arc(bola.x, bola.y, lebar * 0.7, Math.atan2(kn.y, kn.x) + Math.PI, Math.atan2(kn.y, kn.x), true);
-    const b1 = titik(lebar * 0.55, panjang * 0.5);
-    const b0 = titik(lebar * 1.5, -0.06 * s);
-    ctx.quadraticCurveTo(b1.x, b1.y, b0.x, b0.y);
-    ctx.closePath();
-    const kiri = titik(-lebar, 0);
-    const kanan = titik(lebar, 0);
-    const gr = ctx.createLinearGradient(kiri.x, kiri.y, kanan.x, kanan.y);
-    gr.addColorStop(0, css(kulit, 0.62));
-    gr.addColorStop(0.4, css(kulit, 0.92));
-    gr.addColorStop(1, css(kulit, 0.6));
-    ctx.fillStyle = gr;
-    ctx.fill();
-    const kilau = titik(-lebar * 0.25, panjang * 0.9);
-    ctx.beginPath();
-    ctx.arc(kilau.x, kilau.y, lebar * 0.2, 0, TAU);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fill();
-    // Tetes yang lepas dan jatuh.
-    if (fase > 0.8) {
-      const u = (fase - 0.8) / 0.2;
-      const t = titik(0, panjang + lebar + u * u * 0.35 * s);
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, lebar * 0.5, 0, TAU);
-      ctx.fillStyle = css(kulit, 0.8);
-      ctx.fill();
+  // Tetesan jatuh ke bawah layar (gravitasi), sedikit mengikuti miringnya wajah.
+  let tx = -f.atas.x * 0.45;
+  let ty = -f.atas.y * 0.45 + 0.55;
+  const tl = Math.hypot(tx, ty) || 1;
+  tx /= tl;
+  ty /= tl;
+  const datar = { x: ty, y: -tx };
+  const ac = arahCahaya(j);
+  const kananCahaya = ac.x * datar.x + ac.y * datar.y > 0 ? 1 : -1;
+  // Rahang di layar setelah ditarik efek lumer: hitung pergeseran yang sama dengan shader (dua kali iterasi balik).
+  const dorong = doronganMeme(j, PER_ID.get('meleleh')!, waktu);
+  const geser = (q: Titik): Titik => {
+    let x = 0;
+    let y = 0;
+    for (const d of dorong) {
+      const r = Math.hypot(q.x - d.x, q.y - d.y);
+      if (r >= d.rad) continue;
+      const u = r / d.rad;
+      const w = (1 - u * u) ** 2;
+      x += d.dx * w;
+      y += d.dy * w;
     }
-    // Pangkal tetesan memudar ke kulit dagu.
-    const atas = titik(0, -0.06 * s);
-    const bawah = titik(0, 0.01 * s);
-    const pudar = ctx.createLinearGradient(atas.x, atas.y, bawah.x, bawah.y);
+    return { x, y };
+  };
+  const rahang = RAHANG.map((i) => {
+    let t = p[i];
+    for (let k = 0; k < 2; k++) {
+      const g = geser(t);
+      t = { x: p[i].x + g.x, y: p[i].y + g.y };
+    }
+    return t;
+  });
+  const { x0, y0, w, h } = batas(p, [172, 152, 397, 1], 0.9 * s);
+  const { kv, g } = lapisan(2, w, h);
+  g.translate(-x0, -y0);
+  const base = g.getTransform();
+  interface Tetes {
+    P: Titik;
+    lebar: number;
+    panjang: number;
+    fase: number;
+    k: number;
+    siklus: number;
+    besar: boolean;
+  }
+  const daftar: Tetes[] = [];
+  // Tirai kulit yang melorot di sepanjang rahang (bergelombang pelan) — menyambung tetesan besar.
+  const TIRAI = 16;
+  for (let k = 0; k < TIRAI; k++) {
+    const u = (k + 0.5) / TIRAI;
+    const P = sepanjang(rahang, 0.06 + 0.88 * u);
+    const lebar = jarak(sepanjang(rahang, 0.06 + 0.88 * (u - 0.5 / TIRAI)), sepanjang(rahang, 0.06 + 0.88 * (u + 0.5 / TIRAI))) * 2.4;
+    const panjang = (0.045 + 0.02 * Math.sin(k * 1.9 + waktu * 0.9) + 0.015 * acakTetap(k + 140)) * s;
+    daftar.push({ P, lebar, panjang, fase: 0, k: 100 + k, siklus: 0, besar: false });
+  }
+  // Tetesan besar yang tumbuh pelan, lalu ujungnya lepas (jadi butir jatuh) dan memendek lagi.
+  const TETES = 6;
+  for (let k = 0; k < TETES; k++) {
+    const u = (k + 0.5 + (acakTetap(k + 60) - 0.5) * 0.6) / TETES;
+    const P = sepanjang(rahang, 0.1 + 0.8 * u);
+    const lebar = (0.11 + 0.06 * acakTetap(k + 70)) * s * (1 - 0.3 * Math.abs(2 * u - 1));
+    const putaran = waktu * (0.08 + 0.05 * acakTetap(k + 80)) + acakTetap(k + 90);
+    const fase = putaran % 1;
+    const tumbuh = fase < 0.85 ? fase / 0.85 : 1 - ((fase - 0.85) / 0.15) * 0.6;
+    const panjang = (0.06 + 0.26 * tumbuh * tumbuh * (3 - 2 * tumbuh)) * s * (0.5 + 0.7 * acakTetap(k + 100));
+    daftar.push({ P, lebar, panjang, fase, k, siklus: Math.floor(putaran), besar: true });
+  }
+  const bentuk = (t: Tetes) => {
+    const L = t.panjang;
+    const w2 = t.lebar / 2;
+    const rb = t.lebar * (t.besar ? 0.42 : 0.5);
+    g.beginPath();
+    g.moveTo(-w2 * (t.besar ? 1.5 : 1.1), -0.06 * s);
+    g.quadraticCurveTo(-w2 * 0.8, L * 0.4, -rb, L - rb * 1.05);
+    g.arc(0, L - rb, rb, Math.PI, 0, true);
+    g.quadraticCurveTo(w2 * 0.8, L * 0.4, w2 * (t.besar ? 1.5 : 1.1), -0.06 * s);
+    g.closePath();
+  };
+  // 1) Piksel kulit tepat di atas garis rahang ditarik memanjang ke bawah, dipotong berbentuk tetesan.
+  for (const t of daftar) {
+    const Q = { x: t.P.x - tx * 0.03 * s, y: t.P.y - ty * 0.03 * s };
+    g.save();
+    g.setTransform(base.multiply(new DOMMatrix([datar.x, datar.y, tx, ty, t.P.x, t.P.y])));
+    bentuk(t);
+    g.clip();
+    g.drawImage(sb.kv, Q.x - t.lebar * 0.75, Q.y - 0.012 * s, t.lebar * 1.5, 0.024 * s, -t.lebar * 0.75, -0.06 * s, t.lebar * 1.5, t.panjang + 0.06 * s);
+    g.restore();
+  }
+  // 2) Bentuk bulat cairan: tepi sedikit gelap, kilau lembut memanjang di sisi yang menghadap cahaya.
+  g.globalCompositeOperation = 'source-atop';
+  for (const t of daftar) {
+    g.save();
+    g.setTransform(base.multiply(new DOMMatrix([datar.x, datar.y, tx, ty, t.P.x, t.P.y])));
+    bentuk(t);
+    g.clip();
+    const w2 = t.lebar / 2;
+    if (t.besar) {
+      const gr = g.createLinearGradient(-w2, 0, w2, 0);
+      gr.addColorStop(0, 'rgba(40,10,0,0.22)');
+      gr.addColorStop(0.3, 'rgba(0,0,0,0)');
+      gr.addColorStop(0.7, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, 'rgba(40,10,0,0.22)');
+      g.fillStyle = gr;
+      g.fillRect(-w2 * 1.6, 0, w2 * 3.2, t.panjang + 0.01 * s);
+      // Bawah lebih gelap (cairan menumpuk), lalu kilau.
+      const bawah = g.createLinearGradient(0, t.panjang * 0.5, 0, t.panjang);
+      bawah.addColorStop(0, 'rgba(0,0,0,0)');
+      bawah.addColorStop(1, 'rgba(30,8,0,0.16)');
+      g.fillStyle = bawah;
+      g.fillRect(-w2 * 1.6, t.panjang * 0.5, w2 * 3.2, t.panjang * 0.5 + 0.01 * s);
+      const kx = kananCahaya * w2 * 0.35;
+      const kilau = g.createLinearGradient(kx - w2 * 0.15, 0, kx + w2 * 0.15, 0);
+      kilau.addColorStop(0, 'rgba(255,255,255,0)');
+      kilau.addColorStop(0.5, 'rgba(255,255,255,0.2)');
+      kilau.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = kilau;
+      g.fillRect(kx - w2 * 0.2, t.panjang * 0.15, w2 * 0.4, t.panjang * 0.7);
+      const rb = t.lebar * 0.38;
+      const kb = g.createRadialGradient(kananCahaya * rb * 0.35, t.panjang - rb * 1.3, 0, kananCahaya * rb * 0.35, t.panjang - rb * 1.3, rb * 0.45);
+      kb.addColorStop(0, 'rgba(255,255,255,0.45)');
+      kb.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = kb;
+      g.fillRect(-rb * 1.5, t.panjang - rb * 2.5, rb * 3, rb * 2.5);
+    }
+    g.restore();
+  }
+  // 3) Pangkal memudar ke kulit dagu.
+  g.globalCompositeOperation = 'destination-out';
+  for (const t of daftar) {
+    g.setTransform(base.multiply(new DOMMatrix([datar.x, datar.y, tx, ty, t.P.x, t.P.y])));
+    const pudar = g.createLinearGradient(0, -0.06 * s, 0, 0.012 * s);
     pudar.addColorStop(0, 'rgba(0,0,0,1)');
     pudar.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = pudar;
-    ctx.beginPath();
-    ctx.arc((atas.x + bawah.x) / 2, (atas.y + bawah.y) / 2, lebar * 2, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  });
-  ctx.restore();
+    g.fillStyle = pudar;
+    g.fillRect(-t.lebar, -0.07 * s, t.lebar * 2, 0.082 * s);
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  tujuan.save();
+  tujuan.shadowColor = 'rgba(30,10,0,0.35)';
+  tujuan.shadowBlur = 0.03 * s;
+  tujuan.shadowOffsetY = 0.012 * s;
   tujuan.drawImage(kv, 0, 0, w, h, x0, y0, w, h);
+  tujuan.restore();
+  // 4) Ujung yang matang lepas menjadi butir dan jatuh.
+  for (const t of daftar) {
+    if (t.besar && t.fase > 0.85 && st.lelehSiklus[t.k] !== t.siklus) {
+      st.lelehSiklus[t.k] = t.siklus;
+      const rb = t.lebar * 0.38;
+      st.leleh.push({ x: t.P.x + tx * (t.panjang - rb), y: t.P.y + ty * (t.panjang - rb), vy: 0, r: rb * 0.85, sx: t.P.x - tx * 0.03 * s, sy: t.P.y - ty * 0.03 * s, umur: 0 });
+    }
+  }
+  st.leleh = st.leleh.filter((b) => b.umur < 1.5 && b.y < tujuan.canvas.height + 50);
+  for (const b of st.leleh) {
+    b.umur += dt;
+    b.vy += 2.8 * s * dt;
+    b.x += tx * b.vy * dt;
+    b.y += ty * b.vy * dt;
+    tujuan.save();
+    tujuan.beginPath();
+    tujuan.ellipse(b.x, b.y, b.r, b.r * (1 + klem(b.vy / (5 * s), 0, 0.4)), Math.atan2(ty, tx) - Math.PI / 2, 0, TAU);
+    tujuan.clip();
+    tujuan.drawImage(sb.kv, b.sx - b.r, b.sy - 0.01 * s, b.r * 2, 0.02 * s, b.x - b.r, b.y - b.r * 1.5, b.r * 2, b.r * 3);
+    const gr = tujuan.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.3, 0, b.x, b.y, b.r * 1.2);
+    gr.addColorStop(0, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,0)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.4)');
+    tujuan.fillStyle = gr;
+    tujuan.fillRect(b.x - b.r * 1.5, b.y - b.r * 2, b.r * 3, b.r * 4);
+    tujuan.restore();
+  }
 }
 
 // ---------- 🎧 Prikitiw: tulisan stiker yang muncul bergantian + semburan saat mangap ----------
@@ -1220,6 +1565,7 @@ function tulisanPrikitiw(ctx: Ctx, j: JejakWajah, st: StatusMeme, waktu: number)
 
 // ---------- 😎 Kacamata Santuy (piksel) ----------
 
+const LAMA_SANTUY = 1.4;
 const LENSA_PIKSEL = ['#WW######', '##WW#####', '.#######.', '..#####..'];
 const JEMBATAN_PIKSEL = ['###', '...', '...', '...'];
 const POLA_KACAMATA = ['#'.repeat(23), ...LENSA_PIKSEL.map((l, i) => `.${l}${JEMBATAN_PIKSEL[i]}${l}.`)];
@@ -1260,17 +1606,16 @@ function spriteTeksPiksel() {
   return (teksSantuy = kv);
 }
 
+/** Kacamata piksel turun pelan dari atas layar (benda di wajah: diberi cahaya & bayangan). */
 function kacamataSantuy(ctx: Ctx, j: JejakWajah, st: StatusMeme, waktu: number) {
   const f = j.bingkai;
-  const s = f.s;
   const [a, b] = mataLayar(j);
   const alis = j.ekspresi.browInnerUp ?? 0;
-  const LAMA = 1.4;
   if (alis > 0.6 && !st.alisNaik) {
     st.alisNaik = true;
-    if (waktu - st.jatuh > LAMA + 0.6) st.jatuh = waktu;
+    if (waktu - st.jatuh > LAMA_SANTUY + 0.6) st.jatuh = waktu;
   } else if (alis < 0.35) st.alisNaik = false;
-  const k = klem((waktu - st.jatuh) / LAMA, 0, 1);
+  const k = klem((waktu - st.jatuh) / LAMA_SANTUY, 0, 1);
   const px = jarak(a.c, b.c) / 13;
   const pusat = lerp(a.c, b.c, 0.5);
   const turun = (1 - k) * (pusat.y + 6 * px);
@@ -1289,22 +1634,24 @@ function kacamataSantuy(ctx: Ctx, j: JejakWajah, st: StatusMeme, waktu: number) 
     }
   }
   ctx.restore();
-  if (k >= 1) {
-    const u = waktu - st.jatuh - LAMA;
-    if (u < 3) {
-      const kv = spriteTeksPiksel();
-      const tinggi = Math.max(0.2 * s, ctx.canvas.height * 0.05);
-      const lebar = (kv.width / kv.height) * tinggi;
-      const t = keDunia(f, 0, -0.92);
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = u > 2.6 ? (3 - u) / 0.4 : 1;
-      ctx.translate(t.x, t.y);
-      ctx.rotate(sudutBingkai(f));
-      ctx.drawImage(kv, -lebar / 2, -tinggi / 2, lebar, tinggi);
-      ctx.restore();
-    }
-  }
+}
+
+/** Tulisan "SANTUY" setelah kacamata mendarat. */
+function tulisanSantuy(ctx: Ctx, j: JejakWajah, st: StatusMeme, waktu: number) {
+  const u = waktu - st.jatuh - LAMA_SANTUY;
+  if (u < 0 || u >= 3) return;
+  const f = j.bingkai;
+  const kv = spriteTeksPiksel();
+  const tinggi = Math.max(0.2 * f.s, ctx.canvas.height * 0.05);
+  const lebar = (kv.width / kv.height) * tinggi;
+  const t = keDunia(f, 0, -0.92);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = u > 2.6 ? (3 - u) / 0.4 : 1;
+  ctx.translate(t.x, t.y);
+  ctx.rotate(sudutBingkai(f));
+  ctx.drawImage(kv, -lebar / 2, -tinggi / 2, lebar, tinggi);
+  ctx.restore();
 }
 
 // ---------- 🔴 Mata Laser ----------
@@ -1325,6 +1672,16 @@ function mataLaser(ctx: Ctx, j: JejakWajah, st: StatusMeme, waktu: number, dt: n
   const panjang = Math.hypot(W, H) * 1.2;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  // Cahaya merah laser jatuh ke kulit di sekitar mata (pipi, alis, pangkal hidung).
+  for (const m of mata) {
+    const r = 0.42 * s;
+    const gr = ctx.createRadialGradient(m.iris.x, m.iris.y, 0, m.iris.x, m.iris.y, r);
+    gr.addColorStop(0, `rgba(255,40,30,${0.3 * st.laser})`);
+    gr.addColorStop(0.4, `rgba(255,30,20,${0.12 * st.laser})`);
+    gr.addColorStop(1, 'rgba(255,20,10,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(m.iris.x - r, m.iris.y - r, r * 2, r * 2);
+  }
   mata.forEach((m, i) => {
     const sisi = i ? 1 : -1;
     let dx = f.kanan.x * sisi * 0.6 + depan.x * 2.5 - f.atas.x * 0.15;
@@ -1436,39 +1793,68 @@ function sensor(ctx: Ctx, j: JejakWajah) {
 }
 
 // ---------- gambar per wajah ----------
+// Urutan di main.ts: langsung (dari piksel video sendiri) → tempel (cat, diberi cahaya) → benda (diberi cahaya +
+// bayangan jatuh, bersama stiker) → atas (tulisan, laser, sensor — apa adanya).
 
-/** Lapisan di bawah stiker: wajah tempelan, cat wajah, keriput, tetesan. */
-export function gambarMemeBawah(ctx: Ctx, j: JejakWajah, id: string, waktu: number) {
+/** Lapisan yang dipakai filter: supaya main.ts tidak menyiapkan lapisan kosong. */
+export function bagianMeme(id: string) {
+  return {
+    langsung: id === 'kakek' || id === 'nangis' || id === 'meleleh',
+    tempel: id === 'badut' || id === 'zombi',
+    benda: id === 'kentang' || id === 'emoji' || id === 'melotot' || id === 'santuy',
+  };
+}
+
+/** Langsung di atas video: keriput (dikalikan ke kulit), air mata bening, lelehan kulit. */
+export function gambarMemeLangsung(ctx: Ctx, j: JejakWajah, id: string, waktu: number, dt: number) {
   if (j.titik.length < 468) return;
+  const st = status(j, id, waktu);
+  switch (id) {
+    case 'kakek':
+      return kerutan(ctx, j);
+    case 'nangis':
+      return airMataNyata(ctx, j, st, waktu, dt);
+    case 'meleleh':
+      return lelehan(ctx, j, st, waktu, dt);
+  }
+}
+
+/** Cat wajah & bekas luka (lapisan tempel: diberi cahaya ruangan, tanpa bayangan jatuh). */
+export function gambarMemeTempel(ctx: Ctx, j: JejakWajah, id: string) {
+  if (j.titik.length < 468) return;
+  switch (id) {
+    case 'badut':
+      return catBadut(ctx, j);
+    case 'zombi':
+      return jahitanZombi(ctx, j);
+  }
+}
+
+/** Benda di wajah (lapisan benda: diberi cahaya + bayangan jatuh): kentang, emoji, mata boneka, kacamata piksel. */
+export function gambarMemeBenda(ctx: Ctx, j: JejakWajah, id: string, waktu: number, dt: number) {
+  if (j.titik.length < 468) return;
+  const st = status(j, id, waktu);
   switch (id) {
     case 'kentang':
       return kentang(ctx, j);
     case 'emoji':
       return mukaEmoji(ctx, j);
-    case 'kakek':
-      return kerutan(ctx, j);
-    case 'badut':
-      return catBadut(ctx, j);
-    case 'zombi':
-      return jahitanZombi(ctx, j);
-    case 'nangis':
-      return mataBerkaca(ctx, j, waktu);
-    case 'meleleh':
-      return lelehan(ctx, j, waktu);
+    case 'melotot':
+      return mataMelotot(ctx, j, st, dt);
+    case 'santuy':
+      return kacamataSantuy(ctx, j, st, waktu);
   }
 }
 
-/** Lapisan paling atas: tulisan, mata boneka, kacamata piksel, laser, sensor (menutup stiker juga). */
+/** Lapisan paling atas: tulisan, laser, sensor (menutup stiker juga). */
 export function gambarMemeAtas(ctx: Ctx, j: JejakWajah, id: string, waktu: number, dt: number, W: number, H: number) {
   if (j.titik.length < 468) return;
   const st = status(j, id, waktu);
   switch (id) {
     case 'prikitiw':
       return tulisanPrikitiw(ctx, j, st, waktu);
-    case 'melotot':
-      return mataMelotot(ctx, j, st, dt);
     case 'santuy':
-      return kacamataSantuy(ctx, j, st, waktu);
+      return tulisanSantuy(ctx, j, st, waktu);
     case 'laser':
       return mataLaser(ctx, j, st, waktu, dt, W, H);
     case 'sensor':
@@ -1476,7 +1862,6 @@ export function gambarMemeAtas(ctx: Ctx, j: JejakWajah, id: string, waktu: numbe
   }
 }
 
-/** Getaran layar dari filter (semburan FREEKITIWW!!), 0..1. */
 export function getarMeme(wajah: JejakWajah[], id: string, waktu: number) {
   if (id !== 'prikitiw') return 0;
   let g = 0;
@@ -1618,3 +2003,6 @@ export class LayarMeme {
     }
   }
 }
+
+// Uji otomatis (?debug): kanvas bantu bisa diperiksa dari luar.
+if (new URLSearchParams(location.search).has('debug')) (window as unknown as Record<string, unknown>).__meme = { LAPISAN };

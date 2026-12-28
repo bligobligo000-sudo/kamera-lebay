@@ -1,6 +1,7 @@
 // Aksesoris AR (telinga, topi, kacamata, kumis…) yang menempel mengikuti wajah.
 // Semua digambar sendiri dengan Canvas (tanpa gambar/emoji pihak lain) dan hanya menghias — wajah tetap wajah aslinya.
 import { OVAL } from './cantik';
+import { JAUH, arahCahaya, cahayaWajah, hapusRambut } from './nyata';
 import { keLokal, sudutBingkai, type BingkaiWajah, type JejakWajah, type Titik } from './wajah';
 
 export type GrupAksesoris = 'kepala' | 'mata' | 'wajah' | 'kulitkepala' | 'telinga' | 'leher';
@@ -1732,6 +1733,20 @@ function topeng(ctx: Ctx, q: Pose) {
 export function warnaKulit(j: JejakWajah): readonly [number, number, number] {
   return (j.data.get('warnaKulit') as [number, number, number] | undefined) ?? [214, 163, 128];
 }
+/**
+ * Warna dasar kulit tanpa cahaya ruangan: warna dari video sudah terkena cahaya, sedangkan lapisan tempelan nanti
+ * diberi cahaya lagi (nyata.ts) — dibagi dulu supaya tidak dobel gelap/kekuningan.
+ */
+export function warnaKulitDasar(j: JejakWajah): [number, number, number] {
+  const k = warnaKulit(j);
+  const c = cahayaWajah(j);
+  const tengah = klem((c.k0 + c.kz) / c.acuan, 0.3, 1);
+  const warna = 'filter' in CanvasRenderingContext2D.prototype ? c.warna : [1, 1, 1];
+  const d = k.map((x, i) => x / (warna[i] * c.terang * tengah));
+  // Terlalu terang → kecilkan ketiganya bersama (rona kulit tetap), bukan dipotong per kanal.
+  const lebih = Math.max(1, ...d.map((x) => x / 250));
+  return d.map((x) => x / lebih) as [number, number, number];
+}
 const css = (w: readonly number[], k = 1, a = 1) => `rgba(${w.map((c) => Math.round(klem(c * k, 0, 255))).join(',')},${a})`;
 const campurWarna = (a: readonly number[], b: readonly number[], t: number) => a.map((x, i) => x + (b[i] - x) * t);
 /** Angka acak tetap untuk indeks i (bentuk bulu/gumpal tidak berkedip antar-frame). */
@@ -1741,31 +1756,150 @@ const acakTetap = (i: number) => {
 };
 
 let kanvasBotak: HTMLCanvasElement | null = null;
+let kanvasTepiBotak: HTMLCanvasElement | null = null;
+let teksturKulit: HTMLCanvasElement | null = null;
 
-/**
- * Kepala botak: kulit kepala (setengah elipsoid) menutup rambut di atas garis dahi sampai atas telinga.
- * Warna diambil dari kulit dahi; `pirang` = bald cap lateks pirang ala kostum komedi.
- * Siluet elipsoid pada proyeksi tegak = elips dengan matriks bentuk A = a·aᵀ + b·bᵀ + c·cᵀ (a, b, c = sumbu terproyeksi).
- */
-function kepalaBotak(ctx: Ctx, q: Pose, j: JejakWajah, pirang: boolean) {
-  const s = q.s;
-  const C: V3 = [0, -0.5, -0.25];
-  const R: V3 = [0.63, 0.57, 0.74];
-  const a = arah(q, R[0], 0, 0);
-  const b = arah(q, 0, R[1], 0);
-  const c = arah(q, 0, 0, R[2]);
+/** Petak tekstur kulit (abu-abu sekitar 50%): pori halus + belang samar — dicampur "soft-light" supaya tidak licin
+ * seperti plastik. Dibuat sekali. */
+function petakKulit(): HTMLCanvasElement {
+  if (teksturKulit) return teksturKulit;
+  const N = 128;
+  const kv = document.createElement('canvas');
+  kv.width = kv.height = N;
+  const g = kv.getContext('2d')!;
+  const kasar = document.createElement('canvas');
+  kasar.width = kasar.height = 16;
+  const gk = kasar.getContext('2d')!;
+  const dk = gk.createImageData(16, 16);
+  for (let i = 0; i < 256; i++) {
+    const v = 128 + (acakTetap(i + 2000) - 0.5) * 70;
+    dk.data.set([v, v, v, 255], i * 4);
+  }
+  gk.putImageData(dk, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(kasar, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N);
+  for (let i = 0; i < N * N; i++) {
+    const halus = (acakTetap(i + 5000) - 0.5) * 46 + (acakTetap(i * 7 + 11) < 0.04 ? -26 : 0);
+    for (let k = 0; k < 3; k++) d.data[i * 4 + k] = klem(d.data[i * 4 + k] + halus, 0, 255);
+  }
+  g.putImageData(d, 0, 0);
+  return (teksturKulit = kv);
+}
+
+/** Elipsoid tengkorak (koordinat kepala). */
+const C_BOTAK: V3 = [0, -0.5, -0.25];
+const R_BOTAK: V3 = [0.63, 0.57, 0.74];
+
+/** Siluet elipsoid tengkorak di layar: pusat o + faktor Cholesky (L11, L21, L22) matriks bentuk A = a·aᵀ + b·bᵀ + c·cᵀ. */
+function elipsTengkorak(q: Pose) {
+  const a = arah(q, R_BOTAK[0], 0, 0);
+  const b = arah(q, 0, R_BOTAK[1], 0);
+  const c = arah(q, 0, 0, R_BOTAK[2]);
   const A11 = a.x * a.x + b.x * b.x + c.x * c.x;
   const A12 = a.x * a.y + b.x * b.y + c.x * c.y;
   const A22 = a.y * a.y + b.y * b.y + c.y * c.y;
   const L11 = Math.sqrt(A11);
   const L21 = A12 / L11;
   const L22 = Math.sqrt(Math.max(1e-6, A22 - L21 * L21));
-  const o = titik3(q, C[0], C[1], C[2]);
+  return { o: titik3(q, C_BOTAK[0], C_BOTAK[1], C_BOTAK[2]), L11, L21, L22, tinggi: Math.sqrt(A22) };
+}
+
+/** Oval wajah searah jarum jam layar (sama dengan ctx.arc) supaya gabungan jalur tidak saling meniadakan. */
+function ovalSearah(p: Titik[], skala = 1): Titik[] {
+  let cx = 0;
+  let cy = 0;
+  for (const i of OVAL) {
+    cx += p[i].x;
+    cy += p[i].y;
+  }
+  cx /= OVAL.length;
+  cy /= OVAL.length;
+  const t = OVAL.map((i) => ({ x: cx + (p[i].x - cx) * skala, y: cy + (p[i].y - cy) * skala }));
+  let luas = 0;
+  for (let i = 0; i < t.length; i++) {
+    const u = t[i];
+    const v = t[(i + 1) % t.length];
+    luas += u.x * v.y - v.x * u.y;
+  }
+  return luas < 0 ? t.reverse() : t;
+}
+
+const jalurTitik = (g: Ctx, t: Titik[]) => {
+  t.forEach((x, i) => (i ? g.lineTo(x.x, x.y) : g.moveTo(x.x, x.y)));
+  g.closePath();
+};
+
+/** Alis + kelopak bawah tiap mata (selubungnya = daerah mata & alis). */
+const ALIS_MATA_KA = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46, 33, 7, 163, 144, 145, 153, 154, 155, 133];
+const ALIS_MATA_KI = [300, 293, 334, 296, 336, 285, 295, 282, 283, 276, 263, 249, 390, 373, 374, 380, 381, 382, 362];
+
+/**
+ * Hapus rambut di sekitar kepala sebelum kulit kepala botak ditempel (butuh masker pemisah): rambut di luar siluet
+ * kepala diganti latar, poni di dahi diganti kulit. Kumis & jenggot (di bawah hidung) tidak disentuh.
+ */
+export function hapusRambutBotak(ctx: Ctx, j: JejakWajah): boolean {
+  if (j.titik.length < 468) return false;
+  const q = hitungPose(j, 0);
+  const p = q.p;
+  const f = q.f;
+  const e = elipsTengkorak(q);
+  const dagu = p[152];
+  const tinggiKepala = jarak(q.o, dagu);
+  // Garis bawah hidung (lokal): bagian oval di bawahnya (kumis, jenggot) dilindungi.
+  const bMata = keLokal(f, p[2]).b;
+  const oval = ovalSearah(p);
+  const bawah: Titik[] = [];
+  for (let i = 0; i < oval.length; i++) {
+    const u = oval[i];
+    const v = oval[(i + 1) % oval.length];
+    const bu = keLokal(f, u).b - bMata;
+    const bv = keLokal(f, v).b - bMata;
+    if (bu <= 0) bawah.push(u);
+    if (bu * bv < 0) bawah.push(lerp(u, v, bu / (bu - bv)));
+  }
+  // Daerah mata & alis (selubung, diperbesar sedikit) searah jarum jam seperti jalur lain.
+  const mataAlis = [ALIS_MATA_KA, ALIS_MATA_KI].map((idx) => {
+    const t = selubung(idx.map((i) => p[i]));
+    const c = { x: t.reduce((a, x) => a + x.x, 0) / t.length, y: t.reduce((a, x) => a + x.y, 0) / t.length };
+    return t.map((x) => lerp(c, x, 1.2));
+  });
+  return hapusRambut(ctx, {
+    pusat: lerp(q.o, dagu, 0.55),
+    rx: 1.3 * e.L11,
+    ry: 0.75 * tinggiKepala + 0.3 * q.s,
+    sudut: q.sudut,
+    siluet: (g) => {
+      g.save();
+      g.transform(e.L11, e.L21, 0, e.L22, e.o.x, e.o.y);
+      g.moveTo(1, 0);
+      g.arc(0, 0, 1, 0, TAU);
+      g.restore();
+      jalurTitik(g, oval);
+    },
+    kulit: (g) => jalurTitik(g, ovalSearah(p, 0.9)),
+    bukanKulit: (g) => mataAlis.forEach((t) => jalurTitik(g, t)),
+    lindung: (g) => {
+      if (bawah.length > 2) jalurTitik(g, bawah);
+      mataAlis.forEach((t) => jalurTitik(g, t));
+    },
+  });
+}
+
+/**
+ * Kepala botak: kulit kepala (setengah elipsoid) menutup rambut di atas garis dahi sampai atas telinga.
+ * Warna diambil dari kulit dahi; `pirang` = bald cap lateks pirang ala kostum komedi. Kilap mengikuti arah cahaya.
+ */
+function kepalaBotak(ctx: Ctx, q: Pose, j: JejakWajah, pirang: boolean) {
+  const s = q.s;
+  const C = C_BOTAK;
+  const R = R_BOTAK;
+  const { o, L11, L21, L22, tinggi } = elipsTengkorak(q);
   const pad = 0.05 * s;
   const x0 = Math.floor(o.x - L11 - pad);
-  const y0 = Math.floor(o.y - Math.sqrt(A22) - pad);
+  const y0 = Math.floor(o.y - tinggi - pad);
   const w = Math.ceil(2 * (L11 + pad));
-  const h = Math.ceil(2 * (Math.sqrt(A22) + pad));
+  const h = Math.ceil(2 * (tinggi + pad));
   if (w < 4 || h < 4) return;
   kanvasBotak ??= document.createElement('canvas');
   const kv = kanvasBotak;
@@ -1791,17 +1925,16 @@ function kepalaBotak(ctx: Ctx, q: Pose, j: JejakWajah, pirang: boolean) {
   const at = q.f.atas;
   const ujungA = tepi[0];
   const ujungB = tepi[N];
+  const batasKulit: Titik[] = [
+    { x: ujungA.x - kn.x * s + at.x * 3 * s, y: ujungA.y - kn.y * s + at.y * 3 * s },
+    { x: ujungA.x - kn.x * s, y: ujungA.y - kn.y * s },
+    ...tepi,
+    { x: ujungB.x + kn.x * s, y: ujungB.y + kn.y * s },
+    { x: ujungB.x + kn.x * s + at.x * 3 * s, y: ujungB.y + kn.y * s + at.y * 3 * s },
+  ];
   g.save();
-  g.beginPath();
-  g.moveTo(ujungA.x - kn.x * s + at.x * 3 * s, ujungA.y - kn.y * s + at.y * 3 * s);
-  g.lineTo(ujungA.x - kn.x * s, ujungA.y - kn.y * s);
-  for (const t of tepi) g.lineTo(t.x, t.y);
-  g.lineTo(ujungB.x + kn.x * s, ujungB.y + kn.y * s);
-  g.lineTo(ujungB.x + kn.x * s + at.x * 3 * s, ujungB.y + kn.y * s + at.y * 3 * s);
-  g.closePath();
-  g.clip();
 
-  const kulit = warnaKulit(j);
+  const kulit = warnaKulitDasar(j);
   const dasar = pirang ? campurWarna(kulit, [240, 210, 156], 0.62) : kulit;
   g.save();
   g.transform(L11, L21, 0, L22, o.x, o.y);
@@ -1809,24 +1942,39 @@ function kepalaBotak(ctx: Ctx, q: Pose, j: JejakWajah, pirang: boolean) {
   g.arc(0, 0, 1, 0, TAU);
   g.fillStyle = css(dasar);
   g.fill();
-  // Tepi bulat kepala lebih gelap.
-  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  // Tepi bulat kepala sedikit lebih gelap (lengkung tengkorak menjauhi cahaya & kamera).
+  // Pusat gradasi digeser ke bawah: bagian bawah elips menyambung ke wajah (bukan tepi kepala) jadi tidak digelapkan.
+  const gr = g.createRadialGradient(0, 0.3, 0, 0, 0.3, 1.3);
   gr.addColorStop(0, 'rgba(0,0,0,0)');
-  gr.addColorStop(0.6, 'rgba(0,0,0,0)');
-  gr.addColorStop(1, css(campurWarna(dasar, [40, 18, 8], 0.7), 1, 0.55));
+  gr.addColorStop(0.62, 'rgba(0,0,0,0)');
+  gr.addColorStop(1, css(campurWarna(dasar, [40, 18, 8], 0.6), 1, 0.38));
   g.fillStyle = gr;
   g.fill();
+  // Tekstur kulit (bald cap lateks lebih halus).
+  g.globalCompositeOperation = 'soft-light';
+  g.globalAlpha = pirang ? 0.25 : 0.55;
+  g.fillStyle = g.createPattern(petakKulit(), 'repeat')!;
+  // Pola dalam piksel kanvas (pori tetap halus); jalur elips yang sama dipakai supaya di luar kepala tidak ikut terisi.
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fill();
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
   g.restore();
-  // Kilap kepala licin dari cahaya atas-depan.
-  const kc = titik3(q, -0.13, -0.11, 0.33);
+  // Kilap kepala licin: di titik yang menghadap separuh antara cahaya dan kamera.
+  const cahaya = arahCahaya(j);
+  const lx = cahaya.x * kn.x + cahaya.y * kn.y;
+  const ly = cahaya.x * at.x + cahaya.y * at.y;
+  const kk = 0.35 + 0.65 * cahaya.kuat;
+  const alfa = pirang ? 0.24 : 0.17 + 0.18 * cahaya.kuat;
+  const kc = titik3(q, 0.3 * lx * kk, -0.1 + 0.12 * ly * kk, 0.33);
   const kilapBesar = g.createRadialGradient(kc.x, kc.y, 0, kc.x, kc.y, 0.26 * s);
-  kilapBesar.addColorStop(0, 'rgba(255,255,255,0.42)');
+  kilapBesar.addColorStop(0, `rgba(255,255,255,${alfa})`);
   kilapBesar.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = kilapBesar;
   g.fillRect(kc.x - 0.3 * s, kc.y - 0.3 * s, 0.6 * s, 0.6 * s);
-  const kt = titik3(q, -0.16, -0.08, 0.35);
+  const kt = titik3(q, 0.36 * lx * kk, -0.07 + 0.14 * ly * kk, 0.35);
   const kilapKecil = g.createRadialGradient(kt.x, kt.y, 0, kt.x, kt.y, 0.06 * s);
-  kilapKecil.addColorStop(0, 'rgba(255,255,255,0.7)');
+  kilapKecil.addColorStop(0, `rgba(255,255,255,${Math.min(0.75, alfa * 1.8)})`);
   kilapKecil.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = kilapKecil;
   g.fillRect(kt.x - 0.07 * s, kt.y - 0.07 * s, 0.14 * s, 0.14 * s);
@@ -1842,9 +1990,30 @@ function kepalaBotak(ctx: Ctx, q: Pose, j: JejakWajah, pirang: boolean) {
     g.stroke();
   }
   g.restore();
+  // Batas dengan dahi dilembutkan (kulit kepala menyatu dengan kulit dahi asli; bald cap lateks lebih tegas).
+  kanvasTepiBotak ??= document.createElement('canvas');
+  const kt2 = kanvasTepiBotak;
+  if (kt2.width < kv.width || kt2.height < kv.height) {
+    kt2.width = kv.width;
+    kt2.height = kv.height;
+  }
+  const m = kt2.getContext('2d')!;
+  m.setTransform(1, 0, 0, 1, 0, 0);
+  m.clearRect(0, 0, w, h);
+  m.translate(-x0 - JAUH, -y0);
+  m.shadowColor = '#000';
+  m.shadowBlur = (pirang ? 0.012 : 0.045) * s;
+  m.shadowOffsetX = JAUH;
+  m.beginPath();
+  jalurTitik(m, batasKulit);
+  m.fill();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(kt2, 0, 0, w, h, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-over';
 
   ctx.save();
-  if ('filter' in ctx) ctx.filter = `blur(${Math.max(0.6, 0.008 * s).toFixed(1)}px)`;
+  if ('filter' in ctx) ctx.filter = `blur(${Math.max(0.5, 0.003 * s).toFixed(1)}px)`;
   ctx.drawImage(kv, 0, 0, w, h, x0, y0, w, h);
   ctx.restore();
 }
@@ -1866,7 +2035,7 @@ function selubung(t: Titik[]): Titik[] {
   return bawah.slice(0, -1).concat(atas.slice(0, -1));
 }
 
-/** Headphone besar hitam: dua cangkir (tabung) menutup telinga, bando melengkung di atas kepala. */
+/** Headphone besar hitam: dua cangkir (tabung) menutup telinga, bando berbantalan, penyangga logam di ujungnya. */
 function headphone(ctx: Ctx, q: Pose) {
   const s = q.s;
   const f = q.f;
@@ -1890,28 +2059,58 @@ function headphone(ctx: Ctx, q: Pose) {
   const ujung = (sisi: number) => titik3(q, sisi * 0.62, -0.62, -0.08);
   const dKiri = { x: dua[0].atas.x - ujung(-1).x, y: dua[0].atas.y - ujung(-1).y };
   const dKanan = { x: dua[1].atas.x - ujung(1).x, y: dua[1].atas.y - ujung(1).y };
+  const bando: Titik[] = [];
+  const luarBando: Titik[] = [];
+  for (let i = 0; i <= 28; i++) {
+    const ph = Math.PI - (i / 28) * Math.PI;
+    const wa = (1 - Math.cos(ph)) / 2;
+    const wb = (1 + Math.cos(ph)) / 2;
+    for (const [daftar, besar] of [
+      [bando, 0],
+      [luarBando, 0.035],
+    ] as const) {
+      const t = titik3(q, (0.62 + besar) * Math.cos(ph), -0.62 + (0.71 + besar) * Math.sin(ph), -0.08);
+      daftar.push({ x: t.x + dKiri.x * wa + dKanan.x * wb, y: t.y + dKiri.y * wa + dKanan.y * wb });
+    }
+  }
+  const garis = (t: Titik[], dari: number, ke: number) => {
+    ctx.beginPath();
+    for (let i = dari; i <= ke; i++) (i === dari ? ctx.moveTo : ctx.lineTo).call(ctx, t[i].x, t[i].y);
+  };
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const ph = Math.PI - (i / 24) * Math.PI;
-    const t = titik3(q, 0.62 * Math.cos(ph), -0.62 + 0.71 * Math.sin(ph), -0.08);
-    const wa = (1 - Math.cos(ph)) / 2;
-    const wb = (1 + Math.cos(ph)) / 2;
-    const x = t.x + dKiri.x * wa + dKanan.x * wb;
-    const y = t.y + dKiri.y * wa + dKanan.y * wb;
-    if (i) ctx.lineTo(x, y);
-    else ctx.moveTo(x, y);
+  const N = bando.length - 1;
+  // Penyangga logam (slider) di kedua ujung, sedikit keluar dari bawah bando.
+  for (const [dari, ke] of [
+    [0, 5],
+    [N - 5, N],
+  ]) {
+    garis(bando, dari, ke);
+    ctx.lineWidth = 0.034 * s;
+    ctx.strokeStyle = '#4a4c52';
+    ctx.stroke();
+    ctx.lineWidth = 0.02 * s;
+    ctx.strokeStyle = '#a9acb3';
+    ctx.stroke();
+    ctx.lineWidth = 0.006 * s;
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.stroke();
   }
-  ctx.lineWidth = 0.08 * s;
-  ctx.strokeStyle = '#0b0b0e';
+  // Bando hitam: badan, bantalan kulit di bawah, kilap di punggung atas.
+  garis(bando, 4, N - 4);
+  ctx.lineWidth = 0.085 * s;
+  ctx.strokeStyle = '#08080a';
   ctx.stroke();
-  ctx.lineWidth = 0.036 * s;
-  ctx.strokeStyle = '#2c2c34';
+  ctx.lineWidth = 0.06 * s;
+  ctx.strokeStyle = '#1d1d22';
   ctx.stroke();
-  ctx.lineWidth = 0.008 * s;
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  garis(luarBando, 5, N - 5);
+  ctx.lineWidth = 0.022 * s;
+  ctx.strokeStyle = '#2e2e35';
+  ctx.stroke();
+  ctx.lineWidth = 0.007 * s;
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
   ctx.stroke();
   ctx.restore();
 
@@ -1936,118 +2135,160 @@ function headphone(ctx: Ctx, q: Pose) {
       }
       return t;
     };
-    const luar = geser(c, X, TEBAL);
-    const sisiTabung = selubung([...elips(c, R), ...elips(luar, R * 0.96)]);
+    // Bantalan kulit (lebih tebal & lembut) menempel di kepala.
+    const bantal = geser(c, X, -0.035);
+    const sisiBantal = selubung([...elips(bantal, R * 1.02), ...elips(c, R * 1.04)]);
     ctx.beginPath();
-    sisiTabung.forEach((t, i) => (i ? ctx.lineTo(t.x, t.y) : ctx.moveTo(t.x, t.y)));
-    ctx.closePath();
+    jalurTitik(ctx, sisiBantal);
+    ctx.fillStyle = '#141417';
+    ctx.fill();
+    ctx.beginPath();
+    jalurTitik(ctx, elips(bantal, R * 0.98));
+    ctx.lineWidth = 0.006 * s;
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.stroke();
+    // Tempurung plastik.
+    const luar = geser(c, X, TEBAL);
+    const sisiTabung = selubung([...elips(c, R), ...elips(luar, R * 0.94)]);
+    ctx.beginPath();
+    jalurTitik(ctx, sisiTabung);
     const gr = ctx.createLinearGradient(c.x, c.y, luar.x + 0.001, luar.y);
-    gr.addColorStop(0, '#2a2a31');
-    gr.addColorStop(0.45, '#16161b');
-    gr.addColorStop(1, '#060608');
+    gr.addColorStop(0, '#303038');
+    gr.addColorStop(0.45, '#18181d');
+    gr.addColorStop(1, '#070709');
     ctx.fillStyle = gr;
     ctx.fill();
-    // Bantalan kulit di sisi kepala.
-    ctx.beginPath();
-    elips(c, R * 0.97).forEach((t, i) => (i ? ctx.lineTo(t.x, t.y) : ctx.moveTo(t.x, t.y)));
-    ctx.closePath();
-    ctx.lineWidth = 0.04 * s;
-    ctx.strokeStyle = '#34343c';
-    ctx.stroke();
     // Tutup luar terlihat saat sisi itu menghadap kamera.
     const hadap = -sisi * q.sy;
     if (hadap > 0.03) {
       ctx.beginPath();
-      elips(luar, R * 0.96).forEach((t, i) => (i ? ctx.lineTo(t.x, t.y) : ctx.moveTo(t.x, t.y)));
-      ctx.closePath();
-      const gl = ctx.createRadialGradient(luar.x, luar.y, 0, luar.x, luar.y, R * s);
-      gl.addColorStop(0, '#2e2e36');
-      gl.addColorStop(0.7, '#141418');
+      jalurTitik(ctx, elips(luar, R * 0.94));
+      const kc = geser(geser(luar, Y, R * 0.35), Z, R * 0.15);
+      const gl = ctx.createRadialGradient(kc.x, kc.y, 0, luar.x, luar.y, R * s);
+      gl.addColorStop(0, '#3a3a44');
+      gl.addColorStop(0.55, '#18181d');
       gl.addColorStop(1, '#050506');
       ctx.fillStyle = gl;
       ctx.fill();
       ctx.lineWidth = 0.012 * s;
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.stroke();
+      // Cincin logam kecil di tengah tutup.
       ctx.beginPath();
-      elips(luar, R * 0.55).forEach((t, i) => (i ? ctx.lineTo(t.x, t.y) : ctx.moveTo(t.x, t.y)));
-      ctx.closePath();
-      ctx.lineWidth = 0.008 * s;
-      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      jalurTitik(ctx, elips(luar, R * 0.42));
+      ctx.lineWidth = 0.012 * s;
+      ctx.strokeStyle = 'rgba(160,163,170,0.55)';
+      ctx.stroke();
+      ctx.lineWidth = 0.004 * s;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.stroke();
     }
-    // Kilau di punggung cangkir.
-    const k1 = geser(geser(c, Y, R * 0.8), X, TEBAL * 0.2);
+    // Kilau memanjang di punggung tempurung.
+    const k1 = geser(geser(c, Y, R * 0.8), X, TEBAL * 0.15);
     const k2 = geser(geser(c, Y, R * 0.8), X, TEBAL * 0.85);
     ctx.beginPath();
     ctx.moveTo(k1.x, k1.y);
     ctx.lineTo(k2.x, k2.y);
     ctx.lineCap = 'round';
-    ctx.lineWidth = 0.014 * s;
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 0.016 * s;
+    ctx.strokeStyle = 'rgba(255,255,255,0.26)';
     ctx.stroke();
     ctx.restore();
   }
 }
 
-const TEMBOLOK_GUMPAL = new Map<string, HTMLCanvasElement>();
+const TEMBOLOK_SPRITE = new Map<string, HTMLCanvasElement>();
 
-/** Gumpalan bulu/rambut keriting (sprite, dibuat sekali per warna). */
-function spriteGumpal(warna: string, keriting: boolean) {
-  const kunci = `${warna}|${keriting}`;
-  let kv = TEMBOLOK_GUMPAL.get(kunci);
+/** Gumpal bulu marabu (boa): ratusan serat halus melengkung dari inti yang padat. Dibuat sekali per warna & varian. */
+function spriteBulu(warna: readonly number[], varian: number) {
+  const kunci = `bulu|${warna.join()}|${varian}`;
+  let kv = TEMBOLOK_SPRITE.get(kunci);
   if (kv) return kv;
   kv = document.createElement('canvas');
-  kv.width = kv.height = 64;
+  kv.width = kv.height = 128;
   const g = kv.getContext('2d')!;
-  const w = [1, 3, 5].map((i) => parseInt(warna.slice(i, i + 2), 16));
-  const gr = g.createRadialGradient(26, 24, 2, 32, 32, keriting ? 31 : 24);
-  gr.addColorStop(0, keriting ? '#fff' : css(campurWarna(w, [255, 255, 255], 0.55)));
-  gr.addColorStop(0.18, warna);
-  gr.addColorStop(keriting ? 0.75 : 0.6, warna);
-  gr.addColorStop(1, css(w, 1, 0));
-  g.fillStyle = gr;
-  g.beginPath();
-  g.arc(32, 32, 31, 0, TAU);
-  g.fill();
-  g.globalCompositeOperation = 'source-atop';
-  g.fillStyle = keriting ? 'rgba(0,0,0,0.25)' : 'rgba(90,0,40,0.12)';
-  g.beginPath();
-  g.arc(36, 40, 24, 0, TAU);
-  g.fill();
-  g.globalCompositeOperation = 'source-over';
+  const inti = g.createRadialGradient(60, 58, 0, 64, 64, 44);
+  inti.addColorStop(0, css(warna, 1.02, 0.95));
+  inti.addColorStop(0.55, css(warna, 0.9, 0.6));
+  inti.addColorStop(1, css(warna, 0.8, 0));
+  g.fillStyle = inti;
+  g.fillRect(0, 0, 128, 128);
   g.lineCap = 'round';
-  if (keriting) {
-    for (let i = 0; i < 7; i++) {
-      const a = acakTetap(i + 3) * TAU;
-      const r = 8 + acakTetap(i + 11) * 12;
-      g.beginPath();
-      g.arc(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 5 + acakTetap(i) * 3, a, a + 3.6);
-      g.lineWidth = 2.2;
-      g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.22)';
-      g.stroke();
-    }
-  } else {
-    // Helai bulu halus melengkung ke segala arah.
-    for (let i = 0; i < 48; i++) {
-      const a = acakTetap(i + 40) * TAU;
-      const r0 = 8 + acakTetap(i + 70) * 12;
-      const r1 = 24 + acakTetap(i + 120) * 7;
-      g.beginPath();
-      g.moveTo(32 + Math.cos(a) * r0, 32 + Math.sin(a) * r0);
-      g.quadraticCurveTo(32 + Math.cos(a + 0.25) * (r0 + r1) * 0.5, 32 + Math.sin(a + 0.25) * (r0 + r1) * 0.5, 32 + Math.cos(a + 0.4) * r1, 32 + Math.sin(a + 0.4) * r1);
-      g.lineWidth = 1.1;
-      g.strokeStyle = i % 3 ? css(w, 1, 0.55) : css(campurWarna(w, [255, 255, 255], 0.5), 1, 0.4);
-      g.stroke();
-    }
+  for (let i = 0; i < 190; i++) {
+    const id = varian * 1000 + i;
+    const a = acakTetap(id) * TAU;
+    const r0 = acakTetap(id + 1) * 16;
+    const pj = 24 + acakTetap(id + 2) * 36;
+    const lengkung = (acakTetap(id + 3) - 0.5) * 0.9;
+    const x0 = 64 + Math.cos(a) * r0;
+    const y0 = 64 + Math.sin(a) * r0;
+    const x1 = 64 + Math.cos(a) * (r0 + pj);
+    const y1 = 64 + Math.sin(a) * (r0 + pj);
+    const cx = (x0 + x1) / 2 - Math.sin(a) * pj * lengkung * 0.5;
+    const cy = (y0 + y1) / 2 + Math.cos(a) * pj * lengkung * 0.5;
+    // Serat yang menghadap atas-kiri sedikit lebih terang (cahaya bawaan lembut).
+    const terang = 0.78 + acakTetap(id + 4) * 0.36 + 0.1 * Math.cos(a + 2.3);
+    g.strokeStyle = css(campurWarna(warna, [255, 255, 255], acakTetap(id + 7) * 0.25), terang, 0.3 + 0.45 * acakTetap(id + 5));
+    g.lineWidth = 0.6 + acakTetap(id + 6) * 0.9;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.quadraticCurveTo(cx, cy, x1, y1);
+    g.stroke();
   }
-  TEMBOLOK_GUMPAL.set(kunci, kv);
+  TEMBOLOK_SPRITE.set(kunci, kv);
   return kv;
 }
 
-const WARNA_SYAL = ['#ff4fa3', '#ff86c4', '#ff2f8e', '#ffb0d8'];
+/** Gumpal rambut keriting (wig): banyak ikal kecil dengan sisi bawah lebih gelap. */
+function spriteKeriting(warna: readonly number[], varian: number) {
+  const kunci = `ikal|${warna.join()}|${varian}`;
+  let kv = TEMBOLOK_SPRITE.get(kunci);
+  if (kv) return kv;
+  kv = document.createElement('canvas');
+  kv.width = kv.height = 96;
+  const g = kv.getContext('2d')!;
+  const dasar = g.createRadialGradient(40, 38, 4, 48, 48, 40);
+  dasar.addColorStop(0, css(warna, 1));
+  dasar.addColorStop(0.7, css(warna, 0.72));
+  dasar.addColorStop(1, css(warna, 0.55, 0));
+  g.fillStyle = dasar;
+  g.beginPath();
+  g.arc(48, 48, 40, 0, TAU);
+  g.fill();
+  g.lineCap = 'round';
+  for (let i = 0; i < 90; i++) {
+    const id = varian * 500 + i;
+    const a = acakTetap(id) * TAU;
+    const r = Math.sqrt(acakTetap(id + 1)) * 36;
+    const x = 48 + Math.cos(a) * r;
+    const y = 48 + Math.sin(a) * r;
+    const ri = 2.5 + acakTetap(id + 2) * 3.5;
+    const mulai = acakTetap(id + 3) * TAU;
+    // Ikal di sisi atas-kiri terkena cahaya, sisi bawah-kanan gelap.
+    const terang = 0.75 + 0.45 * ((48 - y) / 48 * 0.6 + (48 - x) / 48 * 0.4) + acakTetap(id + 4) * 0.2;
+    g.beginPath();
+    g.arc(x, y, ri, mulai, mulai + 4.2);
+    g.lineWidth = 1.6;
+    g.strokeStyle = css(warna, terang * 0.6, 0.8);
+    g.stroke();
+    g.beginPath();
+    g.arc(x - 0.6, y - 0.6, ri, mulai + 0.4, mulai + 2.6);
+    g.lineWidth = 1.1;
+    g.strokeStyle = css(campurWarna(warna, [255, 255, 255], 0.35), terang, 0.75);
+    g.stroke();
+  }
+  TEMBOLOK_SPRITE.set(kunci, kv);
+  return kv;
+}
 
-/** Syal bulu (boa) pink melingkar di leher, satu ujung menjuntai dan bergoyang. */
+const BULU_SYAL: (readonly number[])[] = [
+  [255, 86, 168],
+  [255, 128, 192],
+  [244, 62, 150],
+  [255, 160, 210],
+];
+
+/** Syal bulu (boa) pink tebal melingkar di leher, dua ujung menjuntai dan bergoyang. */
 function syal(ctx: Ctx, q: Pose, waktu: number) {
   const s = q.s;
   const f = q.f;
@@ -2060,69 +2301,114 @@ function syal(ctx: Ctx, q: Pose, waktu: number) {
   ky /= kl;
   const bx = -ky;
   const by = kx;
-  const leher = { x: dagu.x + bx * 0.17 * s, y: dagu.y + by * 0.17 * s };
-  const titikSyal: { x: number; y: number; tebal: number; n: number }[] = [];
-  const N = 26;
-  for (let i = 0; i <= N; i++) {
-    const u = (i / N) * 2 - 1;
-    const turun = (0.1 * (1 - u * u) + 0.02) * s;
-    titikSyal.push({ x: leher.x + kx * 0.5 * u * s + bx * turun, y: leher.y + ky * 0.5 * u * s + by * turun, tebal: 0.22 * s, n: i });
+  const leher = { x: dagu.x + bx * 0.19 * s, y: dagu.y + by * 0.19 * s };
+  const di = (a: number, b: number): Titik => ({ x: leher.x + kx * a * s + bx * b * s, y: leher.y + ky * a * s + by * b * s });
+  interface Gumpal {
+    t: Titik;
+    r: number;
+    id: number;
+    gelap: number;
   }
-  // Ujung menjuntai dari sisi kanan depan.
-  const pangkal = titikSyal[Math.round(N * 0.72)];
-  const ayun = Math.sin(waktu * 1.7) * 0.05 + q.g * 0.25;
-  for (let i = 1; i <= 14; i++) {
-    const v = i / 14;
-    const sx = (0.04 * Math.sin(v * 2.4) + ayun * v * v) * s;
-    titikSyal.push({ x: pangkal.x + bx * 0.62 * v * s + kx * sx, y: pangkal.y + by * 0.62 * v * s + ky * sx, tebal: (0.17 - 0.05 * v) * s, n: 100 + i });
+  const belakang: Gumpal[] = [];
+  const depan: Gumpal[] = [];
+  const ujung: Gumpal[] = [];
+  // Lingkar belakang: hanya mengintip di kiri-kanan leher (bagian tengah tertutup leher).
+  for (let i = 0; i <= 8; i++) {
+    const u = (i / 8) * 2 - 1;
+    if (Math.abs(u) < 0.45) continue;
+    belakang.push({ t: di(0.5 * u, -0.07 + 0.03 * u * u), r: 0.12 * s, id: 300 + i, gelap: 0.62 });
   }
-  ctx.save();
-  for (const lapis of [0, 1]) {
-    for (const t of titikSyal) {
-      for (let k = 0; k < 3; k++) {
-        const id = t.n * 3 + k;
-        const geser = (acakTetap(id) - 0.5) * t.tebal * 0.8;
-        const sepanjang = (acakTetap(id + 500) - 0.5) * 0.03 * s;
-        const kibar = Math.sin(waktu * 3 + id) * 0.004 * s;
-        const r = (0.07 + 0.035 * acakTetap(id + 900)) * s * (lapis ? 1 : 1.12);
-        const x = t.x + bx * (geser + kibar) + kx * sepanjang;
-        const y = t.y + by * (geser + kibar) + ky * sepanjang + (lapis ? 0 : 0.012 * s);
-        const kv = spriteGumpal(lapis ? WARNA_SYAL[id % WARNA_SYAL.length] : '#d0237c', false);
-        ctx.drawImage(kv, x - r, y - r, r * 2, r * 2);
-      }
+  // Lingkar depan: melengkung turun di bawah dagu.
+  const lengkung = (u: number) => 0.13 * (1 - u * u) + 0.02;
+  for (let i = 0; i <= 26; i++) {
+    const u = (i / 26) * 2 - 1;
+    depan.push({ t: di(0.58 * u, lengkung(u)), r: (0.135 + 0.02 * acakTetap(i + 40)) * s, id: i, gelap: 1 });
+  }
+  // Dua ujung tersampir dari bahu, jatuh di dada sambil meruncing; berayun pelan & tertinggal saat kepala bergerak.
+  for (const [pangkalU, panjang, n0] of [
+    [0.7, 0.6, 100],
+    [-0.74, 0.38, 200],
+  ] as const) {
+    const sisi = Math.sign(pangkalU);
+    const ayun = Math.sin(waktu * 1.7 + n0) * 0.035 + q.g * 0.25;
+    const N = Math.round(panjang / 0.045);
+    for (let i = 1; i <= N; i++) {
+      const v = i / N;
+      const a = 0.58 * pangkalU + sisi * (0.05 * Math.sin(v * 2.8) - 0.04 * v) + ayun * v * v;
+      ujung.push({ t: di(a, lengkung(pangkalU) + panjang * v), r: (0.125 - 0.06 * v) * s, id: n0 + i, gelap: 1 });
     }
   }
+  const gambar = (daftar: Gumpal[]) => {
+    // Lintasan bayangan dulu (sisi bawah gelap = tebal), lalu bulu terang di atasnya.
+    for (const lapis of [0, 1]) {
+      for (const g of daftar) {
+        for (let k = 0; k < 2; k++) {
+          const id = g.id * 2 + k;
+          const kibar = Math.sin(waktu * 2.6 + id) * 0.004 * s;
+          const ox = (acakTetap(id) - 0.5) * (g.id >= 100 && g.id < 300 ? 0.07 : 0.05) * s;
+          const oy = (acakTetap(id + 500) - 0.5) * 0.06 * s + kibar + (lapis ? 0 : 0.03 * s);
+          const r = g.r * (0.9 + 0.25 * acakTetap(id + 900)) * (lapis ? 1 : 1.05);
+          const w = BULU_SYAL[id % BULU_SYAL.length];
+          const nada = lapis ? [1, 1, 1] : [0.72, 0.5, 0.62];
+          const kv = spriteBulu(w.map((c, n) => Math.round(c * nada[n] * g.gelap)), id % 3);
+          ctx.save();
+          ctx.globalAlpha = lapis ? 1 : 0.9;
+          ctx.translate(g.t.x + kx * ox + bx * oy, g.t.y + ky * ox + by * oy);
+          ctx.rotate(acakTetap(id + 77) * TAU);
+          ctx.drawImage(kv, -r, -r, r * 2, r * 2);
+          ctx.restore();
+        }
+      }
+    }
+  };
+  ctx.save();
+  gambar(belakang);
+  gambar(ujung.filter((g) => g.id >= 200));
+  gambar(depan);
+  gambar(ujung.filter((g) => g.id < 200));
   ctx.restore();
 }
 
-const WARNA_WIG = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#0a84ff', '#bf5af2'];
-interface Gumpal {
+const WARNA_WIG: (readonly number[])[] = [
+  [255, 59, 48],
+  [255, 149, 0],
+  [255, 214, 10],
+  [52, 199, 89],
+  [10, 132, 255],
+  [191, 90, 242],
+];
+interface Gumpal3 {
   x: number;
   y: number;
   z: number;
   r: number;
   w: number;
+  v: number;
 }
-let GUMPAL_WIG: Gumpal[] | null = null;
+let GUMPAL_WIG: Gumpal3[] | null = null;
 
-function gumpalWig(): Gumpal[] {
+function gumpalWig(): Gumpal3[] {
   if (GUMPAL_WIG) return GUMPAL_WIG;
-  const g: Gumpal[] = [];
+  const g: Gumpal3[] = [];
+  // Dua gumpalan besar di samping kepala: urutan warna pelangi dari atas ke bawah.
   for (const sisi of [-1, 1]) {
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 26; i++) {
       const id = i + (sisi > 0 ? 40 : 0);
+      const tinggi = acakTetap(id + 7);
       g.push({
-        x: sisi * (0.6 + 0.16 * acakTetap(id)),
-        y: -0.18 - 0.55 * acakTetap(id + 7),
-        z: -0.3 + 0.48 * acakTetap(id + 13),
-        r: 0.1 + 0.06 * acakTetap(id + 19),
-        w: id % WARNA_WIG.length,
+        x: sisi * (0.58 + 0.2 * acakTetap(id)),
+        y: -0.12 - 0.6 * tinggi,
+        z: -0.34 + 0.5 * acakTetap(id + 13),
+        r: 0.12 + 0.06 * acakTetap(id + 19),
+        w: Math.min(WARNA_WIG.length - 1, Math.floor(tinggi * WARNA_WIG.length)),
+        v: id % 5,
       });
     }
   }
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TAU;
-    g.push({ x: Math.cos(a) * 0.13, y: 0.02 + 0.05 * acakTetap(i + 90), z: 0.06 + Math.sin(a) * 0.13, r: 0.075, w: (i + 2) % WARNA_WIG.length });
+  // Jambul kecil di puncak.
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    g.push({ x: Math.cos(a) * 0.15, y: 0.03 + 0.05 * acakTetap(i + 90), z: 0.04 + Math.sin(a) * 0.15, r: 0.085, w: (i + 2) % WARNA_WIG.length, v: i % 5 });
   }
   return (GUMPAL_WIG = g);
 }
@@ -2132,10 +2418,12 @@ function wigBadut(ctx: Ctx, q: Pose) {
   const urut = gumpalWig()
     .map((g) => ({ g, d: dalam3(q, g.x, g.y, g.z) }))
     .sort((a, b) => a.d - b.d);
-  for (const { g } of urut) {
+  for (const { g, d } of urut) {
     const t = titik3(q, g.x, g.y, g.z);
     const r = g.r * q.s;
-    ctx.drawImage(spriteGumpal(WARNA_WIG[g.w], true), t.x - r, t.y - r, r * 2, r * 2);
+    // Gumpal di belakang (jauh dari kamera) lebih gelap: terhalang gumpal lain.
+    const gelap = Math.round(klem(1 + d * 0.9, 0.55, 1) * 4) / 4;
+    ctx.drawImage(spriteKeriting(WARNA_WIG[g.w].map((c) => Math.round(c * gelap)), g.v), t.x - r, t.y - r, r * 2, r * 2);
   }
 }
 
@@ -2174,13 +2462,25 @@ export function arahDepan(j: JejakWajah): Titik {
 
 // ---------- utama ----------
 
-/** Gambar aksesoris terpilih untuk SATU wajah (dipanggil tiap frame, setelah gambar kamera, sebelum efek ekspresi). */
-export function gambarAksesoris(ctx: CanvasRenderingContext2D, j: JejakWajah, aktif: readonly string[], waktu: number, dt: number): void {
+/**
+ * Bagian lapisan: "tempel" = menempel di kulit (diberi cahaya, tanpa bayangan jatuh), "benda" = benda yang dipakai
+ * (diberi cahaya + bayangan jatuh), "pijar" = memancarkan cahaya sendiri (digambar apa adanya).
+ */
+export type BagianAksesoris = 'tempel' | 'benda' | 'pijar';
+const TEMPEL = new Set(['botak', 'botakpirang', 'pipibintang', 'kumis']);
+export const bagianAksesoris = (id: string): BagianAksesoris => (TEMPEL.has(id) ? 'tempel' : id === 'halo' ? 'pijar' : 'benda');
+
+/** Perbarui pegas goyang benda gantung — sekali per wajah per frame, sebelum gambarAksesoris. */
+export function perbaruiAksesoris(j: JejakWajah, dt: number) {
+  perbaruiPegas(statusUntuk(j), j.bingkai, dt);
+}
+
+/** Gambar aksesoris terpilih (hanya `bagian` itu) untuk SATU wajah. */
+export function gambarAksesoris(ctx: CanvasRenderingContext2D, j: JejakWajah, aktif: readonly string[], waktu: number, bagian: BagianAksesoris): void {
   if (!aktif.length || j.titik.length < 468) return;
   const st = statusUntuk(j);
-  perbaruiPegas(st, j.bingkai, dt);
   const q = hitungPose(j, st.g);
-  const ada = (id: string) => aktif.includes(id);
+  const ada = (id: string) => aktif.includes(id) && bagianAksesoris(id) === bagian;
   ctx.save();
 
   // Kulit kepala botak paling bawah: gagang kacamata, telinga hewan, dan topi menempel di atasnya.

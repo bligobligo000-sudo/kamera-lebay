@@ -34,9 +34,22 @@ import {
   type NilaiCantik,
 } from './cantik';
 import { FILTER } from './filter';
-import { AKSESORIS, gambarAksesoris } from './aksesoris';
+import { AKSESORIS, bagianAksesoris, gambarAksesoris, hapusRambutBotak, perbaruiAksesoris, type BagianAksesoris } from './aksesoris';
 import { GERAK, KEJUTAN, PanggungKejutan, SUASANA } from './kejutan';
-import { LayarMeme, MEME, doronganMeme, gabungCantik, gambarMemeAtas, gambarMemeBawah, getarMeme, lensaMeme } from './meme';
+import {
+  LayarMeme,
+  MEME,
+  bagianMeme,
+  doronganMeme,
+  gabungCantik,
+  gambarMemeAtas,
+  gambarMemeBenda,
+  gambarMemeLangsung,
+  gambarMemeTempel,
+  getarMeme,
+  lensaMeme,
+} from './meme';
+import { arahCahaya, aturMaskerSegmen, aturSumber, cahayaWajah, catatCahaya, catatLayar, maskerSegmen, mulaiLapisan, segarkanMasker, tutupLapisan } from './nyata';
 import {
   INFO_JENIS,
   bacaDaftarAlat,
@@ -708,6 +721,7 @@ interface Tiruan {
 const dbg = {
   fps: 0, wajah: 0, badan: false, pemisah: false, rataLBaju: 0, kanvas: '', bingkai: 0, deteksi: 0, aiMs: 0, aiPerangkat: '', aiJalan: 0,
   tiruan: null as Tiruan | null,
+  cahaya: null as unknown,
 };
 if (modeDebug) (window as unknown as Record<string, unknown>).__kameraLebay = dbg;
 let maskerTiruan: Tiruan['masker'] | null = null;
@@ -715,8 +729,11 @@ let maskerTiruan: Tiruan['masker'] | null = null;
 function deteksiTiruan(t: Tiruan): Pick<FaceLandmarkerResult, 'faceLandmarks' | 'faceBlendshapes'> {
   if (t.masker && t.masker !== maskerTiruan) {
     maskerTiruan = t.masker;
-    pengolah?.aturMasker(Uint8Array.from(atob(t.masker.data), (c) => c.charCodeAt(0)), t.masker.w, t.masker.h);
+    const data = Uint8Array.from(atob(t.masker.data), (c) => c.charCodeAt(0));
+    pengolah?.aturMasker(data, t.masker.w, t.masker.h);
+    aturMaskerSegmen(data, t.masker.w, t.masker.h);
   }
+  if (t.masker) segarkanMasker();
   return {
     faceLandmarks: t.titik.map((w) => w.map(([x, y, z]) => ({ x, y, z, visibility: 1 }))),
     faceBlendshapes: (t.ekspresi ?? []).map((e) => ({
@@ -778,6 +795,7 @@ function jalankanPemisah() {
       }
     }
     pengolah?.aturMasker(data, w, h);
+    aturMaskerSegmen(data, w, h);
     if (jmlB > 30) rataLBaju += (totB / jmlB - rataLBaju) * 0.3;
     if (jmlR > 30) rataLRambut += (totR / jmlR - rataLRambut) * 0.3;
   });
@@ -894,7 +912,8 @@ function gambarBingkai(sekarang: number) {
     }
 
     // 2) Pemisah baju/rambut & pose (bergiliran supaya ringan).
-    const perluPemisah = pemisah && (S.baju.jenis !== 'asli' || S.rambut.id || S.latar !== 'asli' || !!lensa?.rambut);
+    const perluPemisah =
+      pemisah && (S.baju.jenis !== 'asli' || S.rambut.id || S.latar !== 'asli' || !!lensa?.rambut || !!lensa?.pemisah || S.stiker.includes('botak'));
     const perluPose = pose && S.baju.jenis === 'kostum';
     if (perluPemisah || perluPose) {
       const skala = 256 / Math.max(W, H);
@@ -938,19 +957,23 @@ function gambarBingkai(sekarang: number) {
   const nilaiCantik = gabungCantik(S.cantik.nilai, lensa);
   const cantikHidup = adaCantik(nilaiCantik);
   const perluKulit = !!lensa?.kulit || S.stiker.includes('botak');
+  const stikerAktif = lensa?.aksesoris ? [...S.stiker, ...lensa.aksesoris] : S.stiker;
+  const perluCahaya = stikerAktif.length > 0 || !!lensa;
+  if (perluCahaya && baru && nomorFrame % 15 === 0) catatLayar(kanvasBingkai);
   const dorongan: Dorongan[] = [];
   const rona: DataRona[] = [];
   const efekPerWajah: Map<EfekId, number>[] = [];
   let getar = 0;
   for (const j of wajahTerlihat) {
     if (perluKulit && (!j.data.has('warnaKulit') || (baru && nomorFrame % 6 === 0))) catatKulit(j, W, cermin);
+    if (perluCahaya && (!j.data.has('cahaya') || (baru && nomorFrame % 4 === 2))) catatCahaya(j, kanvasBingkai, W, cermin);
     const efek = new Map<EfekId, number>();
     let ronaTerkuat: { r: Rona; k: number } | null = null;
     for (const [p, bobot] of daftarPreset) {
       if (p.id === 'normal') continue;
       if (!(aiHidup && PETA_AI[p.id] && p !== presetLensa)) dorongan.push(...doronganPreset(p, bobot, j, S.kekuatan, waktu));
       const info = p.otomatis ? efekOtomatis(j) : { efek: p.efek, rona: p.rona, getar: p.getar ?? 0 };
-      for (const e of info.efek) efek.set(e, Math.max(efek.get(e) ?? 0, bobot));
+      if (p !== presetLensa) for (const e of info.efek) efek.set(e, Math.max(efek.get(e) ?? 0, bobot));
       if (info.rona && (!ronaTerkuat || info.rona.kuat * bobot > ronaTerkuat.k)) ronaTerkuat = { r: info.rona, k: info.rona.kuat * bobot };
       getar = Math.max(getar, info.getar * bobot);
     }
@@ -1078,6 +1101,7 @@ function gambarBingkai(sekarang: number) {
     ai: selarasAI,
     cantik: kulitHidup ? { halus: n.halus, cerah: n.cerah, lod: lodKulit(sTerbesar) } : null,
     rias: riasHidup,
+    riasRambut: riasHidup && !!lensa?.pemisah && !!maskerSegmen(),
     latarV,
     filter: filter && filter.no >= 0 ? { no: filter.no, kuat: S.kuatFilter } : null,
   });
@@ -1102,15 +1126,39 @@ function gambarBingkai(sekarang: number) {
     ctx.translate(-zoom.x, -zoom.y);
   }
   ctx.drawImage(pengolah.kanvas, 0, 0, W, H);
+  aturSumber(pengolah.kanvas, W, H, cermin);
   if (kostum?.luar && badan) {
     ctx.save();
     terapkanBingkaiBadan(ctx, badan);
     kostum.luar(ctx, waktu);
     ctx.restore();
   }
-  if (lensa) wajahTerlihat.forEach((j) => gambarMemeBawah(ctx, j, S.meme, waktu));
-  const stiker = lensa?.aksesoris ? [...S.stiker, ...lensa.aksesoris] : S.stiker;
-  if (stiker.length) wajahTerlihat.forEach((j) => gambarAksesoris(ctx, j, stiker, waktu, dt));
+  // Tempelan per wajah: dari piksel video sendiri → menempel di kulit (diberi cahaya) → benda (cahaya + bayangan) →
+  // benda bercahaya sendiri.
+  const bm = lensa ? bagianMeme(S.meme) : null;
+  const adaBagian = (b: BagianAksesoris) => stikerAktif.some((id) => bagianAksesoris(id) === b);
+  const adaTempel = adaBagian('tempel') || !!bm?.tempel;
+  const adaBenda = adaBagian('benda') || !!bm?.benda;
+  const adaPijar = adaBagian('pijar');
+  const botak = stikerAktif.includes('botak') || stikerAktif.includes('botakpirang');
+  wajahTerlihat.forEach((j, i) => {
+    if (stikerAktif.length) perbaruiAksesoris(j, dt);
+    if (botak) hapusRambutBotak(ctx, j);
+    if (bm?.langsung) gambarMemeLangsung(ctx, j, S.meme, waktu, dt);
+    if (adaTempel) {
+      const g = mulaiLapisan(ctx);
+      if (bm?.tempel) gambarMemeTempel(g, j, S.meme);
+      gambarAksesoris(g, j, stikerAktif, waktu, 'tempel');
+      tutupLapisan(ctx, j, i, false);
+    }
+    if (adaBenda) {
+      const g = mulaiLapisan(ctx);
+      if (bm?.benda) gambarMemeBenda(g, j, S.meme, waktu, dt);
+      gambarAksesoris(g, j, stikerAktif, waktu, 'benda');
+      tutupLapisan(ctx, j, i, true);
+    }
+    if (adaPijar) gambarAksesoris(ctx, j, stikerAktif, waktu, 'pijar');
+  });
   wajahTerlihat.forEach((j, i) => gambarEfekWajah(ctx, j, efekPerWajah[i], waktu, dt));
   if (lensa) wajahTerlihat.forEach((j) => gambarMemeAtas(ctx, j, S.meme, waktu, dt, W, H));
   ctx.restore();
@@ -1131,6 +1179,7 @@ function gambarBingkai(sekarang: number) {
       bingkai: dbg.bingkai + 1,
       aiMs: murid ? Math.round(murid.ms) : 0,
       aiPerangkat: murid?.perangkat ?? '',
+      cahaya: wajahTerlihat[0] ? { ...cahayaWajah(wajahTerlihat[0]), arah: arahCahaya(wajahTerlihat[0]), kulit: wajahTerlihat[0].data.get('warnaKulit') } : null,
     });
   }
 }
@@ -1506,6 +1555,8 @@ function aturStiker(id: string) {
   const grup = AKSESORIS.find((a) => a.id === id)?.grup;
   if (!grup) return;
   S.stiker = [...S.stiker.filter((x) => AKSESORIS.find((a) => a.id === x)?.grup !== grup), id];
+  // Kepala botak menghapus rambut di sekitar kepala — butuh pemisah rambut.
+  if (id === 'botak') void pastikanPemisah();
 }
 
 // ---------- Filter Meme ----------
@@ -1528,26 +1579,35 @@ function pilihMeme(id: string) {
   S.meme = id;
   layarMeme.ulang();
   if (l.riasan || l.cantik) cekShaderLengkap(true);
-  if (l.rambut) void pastikanPemisah();
+  if (l.rambut || l.pemisah) void pastikanPemisah();
   perbaruiCatatanMeme();
 }
 
 // Warna kulit wajah (kepala botak, kelopak mata boneka, lelehan): rata-rata beberapa titik dahi & pipi dari video asli.
 const kanvasSampel = document.createElement('canvas');
-kanvasSampel.width = 20;
+kanvasSampel.width = 24;
 kanvasSampel.height = 4;
 const ctxSampel = kanvasSampel.getContext('2d', { willReadFrequently: true })!;
 
 function catatKulit(j: JejakWajah, W: number, cermin: boolean) {
-  const r = Math.max(2, j.bingkai.s * 0.025);
-  [151, 108, 337, 50, 280].forEach((i, n) => {
+  const r = Math.max(2, j.bingkai.s * 0.022);
+  // Kulit dahi (warna kulit kepala botak menyambung dahi); titik yang tertutup poni/uban (jauh lebih gelap/terang)
+  // diabaikan.
+  const TITIK = [151, 9, 108, 337, 104, 333];
+  TITIK.forEach((i, n) => {
     const t = j.titik[i];
     ctxSampel.drawImage(kanvasBingkai, (cermin ? W - t.x : t.x) - r, t.y - r, 2 * r, 2 * r, n * 4, 0, 4, 4);
   });
-  const d = ctxSampel.getImageData(0, 0, 20, 4).data;
-  const jumlah = [0, 0, 0];
-  for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) jumlah[k] += d[i + k];
-  const baru = jumlah.map((x) => x / (d.length / 4));
+  const d = ctxSampel.getImageData(0, 0, TITIK.length * 4, 4).data;
+  const warna = TITIK.map((_, n) => {
+    const c = [0, 0, 0];
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) for (let k = 0; k < 3; k++) c[k] += d[(y * TITIK.length * 4 + n * 4 + x) * 4 + k] / 16;
+    return c;
+  });
+  const terang = warna.map((c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
+  const tengah = [...terang].sort((a, b) => a - b)[Math.floor(terang.length / 2)];
+  const pakai = warna.filter((_, n) => terang[n] >= tengah * 0.8 && terang[n] <= tengah * 1.2);
+  const baru = [0, 1, 2].map((k) => pakai.reduce((a, c) => a + c[k], 0) / pakai.length);
   const lama = j.data.get('warnaKulit') as number[] | undefined;
   j.data.set('warnaKulit', lama ? lama.map((c, k) => c + (baru[k] - c) * 0.3) : baru);
 }

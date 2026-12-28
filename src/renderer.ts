@@ -71,6 +71,7 @@ uniform float uHalus;             // 0..1 penghalus kulit
 uniform float uCerah;             // 0..1 pencerah kulit
 uniform float uLodKulit;          // tingkat mipmap ≈ ukuran pori/noda yang diratakan
 uniform bool uRias;
+uniform bool uRiasRambut;  // riasan tidak menutup rambut (poni di atas cat wajah)
 uniform int uModeLatarV;          // latar virtual: 0 tidak, 1 buram, 2 buatan, 3 foto
 uniform int uLatarNo;
 uniform float uLodLatar;
@@ -461,6 +462,7 @@ void main() {
   // 1d) Riasan: rona riasan dengan terang-gelap kulit asli (kilau bibir & bayangan tetap); riasan gelap = dikalikan.
   if (uRias) {
     vec4 r = texture(uRiasan, uvL);
+    if (uRiasRambut && uAdaMasker) r.a *= 1.0 - smoothstep(0.35, 0.75, texture(uMasker, uv).g);
     if (r.a > 0.004) {
       float Lt = dot(r.rgb, LUM);
       vec3 rona = aturLum(r.rgb, dot(c, LUM) * 0.92 + Lt * 0.08);
@@ -584,6 +586,8 @@ export interface DataRender {
   cantik?: { halus: number; cerah: number; lod: number } | null;
   /** Riasan aktif (warna lewat aturRiasan). */
   rias?: boolean;
+  /** Riasan dipotong masker rambut (butuh masker pemisah yang masih segar). */
+  riasRambut?: boolean;
   /** Latar virtual: 1 buram (lod = kekuatan), 2 buatan nomor `no`, 3 foto (aturLatarGambar). */
   latarV?: { mode: 1 | 2 | 3; no: number; lod: number } | null;
   filter?: { no: number; kuat: number } | null;
@@ -645,7 +649,7 @@ export class Pengolah {
       'uAdaMasker', 'uModeBaju', 'uWarnaBaju', 'uMotif', 'uRataLBaju', 'uBingkaiMotif',
       'uModeRambut', 'uWarnaRambut', 'uRataLRambut', 'uAdaKostum', 'uKlipKostum', 'uLatar', 'uWarnaLatar',
       'uJumlahRona', 'uRonaGeo', 'uRonaWarna', 'uRonaSudut', 'uAIGerak', 'uAIWarna', 'uAI', 'uAIc', 'uAIx', 'uAIy',
-      'uKulit', 'uRiasan', 'uLatarGambar', 'uCantik', 'uHalus', 'uCerah', 'uLodKulit', 'uRias',
+      'uKulit', 'uRiasan', 'uLatarGambar', 'uCantik', 'uHalus', 'uCerah', 'uLodKulit', 'uRias', 'uRiasRambut',
       'uModeLatarV', 'uLatarNo', 'uLodLatar', 'uSkalaGambar', 'uFilter', 'uKuatFilter',
     ];
     for (const n of nama) this.lok[n] = gl.getUniformLocation(this.program, n);
@@ -802,6 +806,7 @@ export class Pengolah {
       gl.uniform1f(L.uLodKulit, d.cantik.lod);
     }
     gl.uniform1i(L.uRias, d.rias ? 1 : 0);
+    gl.uniform1i(L.uRiasRambut, d.riasRambut ? 1 : 0);
     gl.uniform1i(L.uModeLatarV, d.latarV?.mode ?? 0);
     if (d.latarV) {
       gl.uniform1i(L.uLatarNo, d.latarV.no);
